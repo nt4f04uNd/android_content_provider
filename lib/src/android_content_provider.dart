@@ -20,16 +20,17 @@ part of '../android_content_provider.dart';
 abstract class AndroidContentProvider {
   /// Creates a communication interface with native Android ContentProvider.
   AndroidContentProvider(this.authority)
-      : _methodChannel = MethodChannel(
-          '$_channelPrefix/ContentProvider/$authority',
-          _pluginMethodCodec,
-        ) {
+    : _methodChannel = MethodChannel(
+        '$_channelPrefix/ContentProvider/$authority',
+        _pluginMethodCodec,
+      ) {
     assert(() {
       if (_debugSetUp) {
         throw StateError(
-            "AndroidContentProvider has already been created in this isolate. "
-            "Each AndroidContentProvider must have a unique entrypoint and be created only once in it. "
-            "Make sure you followed the installation intructions from README.");
+          "AndroidContentProvider has already been created in this isolate. "
+          "Each AndroidContentProvider must have a unique entrypoint and be created only once in it. "
+          "Make sure you followed the installation intructions from README.",
+        );
       }
       return _debugSetUp = true;
     }());
@@ -109,9 +110,7 @@ abstract class AndroidContentProvider {
         );
       case 'openFileWithSignal':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
           return openFileWithSignal(
             args['uri'] as String,
@@ -132,9 +131,7 @@ abstract class AndroidContentProvider {
         return result?.toMap();
       case 'queryWithSignal':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
           final result = await queryWithSignal(
             args['uri'] as String,
@@ -150,9 +147,7 @@ abstract class AndroidContentProvider {
         }
       case 'queryWithExtras':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
           final result = await queryWithExtras(
             args['uri'] as String,
@@ -166,9 +161,7 @@ abstract class AndroidContentProvider {
         }
       case 'refresh':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
           final result = await refresh(
             args['uri'] as String,
@@ -289,8 +282,7 @@ abstract class AndroidContentProvider {
   @native
   @RequiresApiOrNoop(29)
   Future<CallingIdentity?> clearCallingIdentity() async {
-    final result =
-        await _methodChannel.invokeMethod<String>('clearCallingIdentity');
+    final result = await _methodChannel.invokeMethod<String>('clearCallingIdentity');
     return result == null ? null : CallingIdentity.fromId(result);
   }
 
@@ -520,10 +512,8 @@ abstract class AndroidContentProvider {
 
     // if client doesn't supply an SQL sort order argument, attempt to build one from
     // QUERY_ARG_SORT* arguments.
-    var sortClause =
-        queryArgs[AndroidContentResolver.QUERY_ARG_SQL_SORT_ORDER] as String?;
-    if (sortClause == null &&
-        queryArgs.containsKey(AndroidContentResolver.QUERY_ARG_SORT_COLUMNS)) {
+    var sortClause = queryArgs[AndroidContentResolver.QUERY_ARG_SQL_SORT_ORDER] as String?;
+    if (sortClause == null && queryArgs.containsKey(AndroidContentResolver.QUERY_ARG_SORT_COLUMNS)) {
       sortClause = AndroidContentResolver.createSqlSortClause(queryArgs);
     }
 

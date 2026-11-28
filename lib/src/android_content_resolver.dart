@@ -44,20 +44,16 @@ class AndroidContentResolver {
   static const String EXTRA_SIZE = "android.content.extra.SIZE";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#extra_refresh_supported
-  static const String EXTRA_REFRESH_SUPPORTED =
-      "android.content.extra.REFRESH_SUPPORTED";
+  static const String EXTRA_REFRESH_SUPPORTED = "android.content.extra.REFRESH_SUPPORTED";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sql_selection
-  static const String QUERY_ARG_SQL_SELECTION =
-      "android:query-arg-sql-selection";
+  static const String QUERY_ARG_SQL_SELECTION = "android:query-arg-sql-selection";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sql_selection_args
-  static const String QUERY_ARG_SQL_SELECTION_ARGS =
-      "android:query-arg-sql-selection-args";
+  static const String QUERY_ARG_SQL_SELECTION_ARGS = "android:query-arg-sql-selection-args";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sql_sort_order
-  static const String QUERY_ARG_SQL_SORT_ORDER =
-      "android:query-arg-sql-sort-order";
+  static const String QUERY_ARG_SQL_SORT_ORDER = "android:query-arg-sql-sort-order";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sql_group_by
   static const String QUERY_ARG_SQL_GROUP_BY = "android:query-arg-sql-group-by";
@@ -72,19 +68,16 @@ class AndroidContentResolver {
   static const String QUERY_ARG_SORT_COLUMNS = "android:query-arg-sort-columns";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sort_direction
-  static const String QUERY_ARG_SORT_DIRECTION =
-      "android:query-arg-sort-direction";
+  static const String QUERY_ARG_SORT_DIRECTION = "android:query-arg-sort-direction";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sort_collation
-  static const String QUERY_ARG_SORT_COLLATION =
-      "android:query-arg-sort-collation";
+  static const String QUERY_ARG_SORT_COLLATION = "android:query-arg-sort-collation";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_sort_locale
   static const String QUERY_ARG_SORT_LOCALE = "android:query-arg-sort-locale";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#query_arg_group_columns
-  static const String QUERY_ARG_GROUP_COLUMNS =
-      "android:query-arg-group-columns";
+  static const String QUERY_ARG_GROUP_COLUMNS = "android:query-arg-group-columns";
 
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#extra_honored_args
   static const String EXTRA_HONORED_ARGS = "android.content.extra.HONORED_ARGS";
@@ -299,8 +292,7 @@ class AndroidContentResolver {
   /// https://developer.android.com/reference/kotlin/android/content/ContentResolver#gettypeinfo
   @RequiresApiOrNoop(29)
   Future<MimeTypeInfo?> getTypeInfo({required String mimeType}) async {
-    final result =
-        await methodChannel.invokeMapMethod<String, Object?>('getTypeInfo', {
+    final result = await methodChannel.invokeMapMethod<String, Object?>('getTypeInfo', {
       'mimeType': mimeType,
     });
     return result == null ? null : MimeTypeInfo.fromMap(result);
@@ -340,8 +332,7 @@ class AndroidContentResolver {
     CancellationSignal? cancellationSignal,
   }) async {
     try {
-      final result =
-          await methodChannel.invokeMethod<Uint8List>('loadThumbnail', {
+      final result = await methodChannel.invokeMethod<Uint8List>('loadThumbnail', {
         'uri': uri,
         'width': width,
         'height': height,
@@ -462,8 +453,7 @@ class AndroidContentResolver {
     CancellationSignal? cancellationSignal,
   }) async {
     try {
-      final result =
-          await methodChannel.invokeMethod<String>('queryWithSignal', {
+      final result = await methodChannel.invokeMethod<String>('queryWithSignal', {
         'uri': uri,
         'projection': projection,
         'selection': selection,
@@ -487,8 +477,7 @@ class AndroidContentResolver {
     CancellationSignal? cancellationSignal,
   }) async {
     try {
-      final result =
-          await methodChannel.invokeMethod<String>('queryWithExtras', {
+      final result = await methodChannel.invokeMethod<String>('queryWithExtras', {
         'uri': uri,
         'projection': projection,
         'queryArgs': queryArgs,
