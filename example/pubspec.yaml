@@ -1,19 +1,19 @@
-name: android_content_resolver_example
-description: Demonstrates how to use the android_content_provider plugin.
+name: android_content_provider_example
+description: "Demonstrates how to use the android_content_provider plugin."
 publish_to: 'none'
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
-  flutter: '>=3.16.0'
+  sdk: ^3.14.0
 
 dependencies:
   flutter:
     sdk: flutter
-  riverpod: ^2.6.1
-  flutter_riverpod: ^2.6.1
-  hooks_riverpod: ^2.6.1
-  flutter_hooks: ^0.20.1
-  permission_handler: ^11.3.1
+  material_ui: ^1.1.0
+  riverpod: ^3.5.0
+  flutter_riverpod: ^3.5.0
+  hooks_riverpod: ^3.5.0
+  flutter_hooks: ^0.21.4
+  permission_handler: ^13.0.2
 
   android_content_provider:
     path: ../
@@ -21,7 +21,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.1
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
