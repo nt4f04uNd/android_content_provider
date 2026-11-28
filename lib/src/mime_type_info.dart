@@ -21,17 +21,17 @@ class MimeTypeInfo {
 
   /// Creates a MIME type description from map.
   factory MimeTypeInfo.fromMap(BundleMap map) => MimeTypeInfo(
-        label: map['label'] as String,
-        icon: map['icon'] as Uint8List,
-        contentDescription: map['contentDescription'] as String,
-      );
+    label: map['label'] as String,
+    icon: map['icon'] as Uint8List,
+    contentDescription: map['contentDescription'] as String,
+  );
 
   /// Converts the MIME type description to map.
   BundleMap toMap() => BundleMap.unmodifiable(<String, Object?>{
-        'label': label,
-        'icon': icon,
-        'contentDescription': contentDescription,
-      });
+    'label': label,
+    'icon': icon,
+    'contentDescription': contentDescription,
+  });
 
   static const _iconLogLength = 10;
 
@@ -41,8 +41,7 @@ class MimeTypeInfo {
     buffer.write('(');
     buffer.write('label: $label, ');
     // A list of values to show.
-    final iconValuesToShow =
-        icon.sublist(0, math.min(_iconLogLength, icon.length)).join(', ');
+    final iconValuesToShow = icon.sublist(0, math.min(_iconLogLength, icon.length)).join(', ');
     buffer.write('icon: [$iconValuesToShow');
     if (icon.length > _iconLogLength) {
       buffer.write(', ... and ${icon.length - _iconLogLength} more');

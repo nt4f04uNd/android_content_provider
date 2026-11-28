@@ -35,11 +35,11 @@ class NativeCursor extends Interoperable {
   /// Creates native cursor from an existing ID.
   @visibleForTesting
   NativeCursor.fromId(super.id)
-      : _methodChannel = MethodChannel(
-          '$_channelPrefix/Cursor/$id',
-          _pluginMethodCodec,
-        ),
-        super.fromId();
+    : _methodChannel = MethodChannel(
+        '$_channelPrefix/Cursor/$id',
+        _pluginMethodCodec,
+      ),
+      super.fromId();
 
   /// Supported types in Android SQLite.
   ///
@@ -199,16 +199,14 @@ class NativeCursor extends Interoperable {
   /// https://developer.android.com/reference/kotlin/android/database/Cursor#getextras
   Future<BundleMap> getExtras() async {
     assert(!_closed);
-    final result =
-        await _methodChannel.invokeMapMethod<String, Object?>('getExtras');
+    final result = await _methodChannel.invokeMapMethod<String, Object?>('getExtras');
     return result!;
   }
 
   /// https://developer.android.com/reference/kotlin/android/database/Cursor#respond
   Future<BundleMap> respond(BundleMap extras) async {
     assert(!_closed);
-    final result = await _methodChannel
-        .invokeMapMethod<String, Object?>('respond', {'extras': extras});
+    final result = await _methodChannel.invokeMapMethod<String, Object?>('respond', {'extras': extras});
     return result!;
   }
 
@@ -269,8 +267,7 @@ class NativeCursorGetBatch {
   /// won't start before the ongoing commit ends.
   Future<List<Object?>> commit() async {
     assert(!_cursor._closed);
-    final result = await _cursor._methodChannel
-        .invokeListMethod<Object?>('commitGetBatch', {
+    final result = await _cursor._methodChannel.invokeListMethod<Object?>('commitGetBatch', {
       'operations': _operations,
     });
     _correctResult(result!);
@@ -295,8 +292,7 @@ class NativeCursorGetBatch {
     if (start == end) {
       return [];
     }
-    final result = await _cursor._methodChannel
-        .invokeListMethod<List<Object?>>('commitRangeGetBatch', {
+    final result = await _cursor._methodChannel.invokeListMethod<List<Object?>>('commitRangeGetBatch', {
       'operations': _operations,
       'start': start,
       'end': end,
@@ -502,10 +498,10 @@ abstract class CursorData {
 
   /// Converts the cursor to map to send it to platform.
   BundleMap toMap() => BundleMap.unmodifiable(<String, Object?>{
-        'payload': payload,
-        'notificationUris': notificationUris,
-        'extras': extras,
-      });
+    'payload': payload,
+    'notificationUris': notificationUris,
+    'extras': extras,
+  });
 }
 
 /// A data for Android's MatrixCursor, a mutable cursor implementation backed by an array of [Object]s
@@ -527,10 +523,10 @@ class MatrixCursorData extends CursorData {
 
   @override
   Object? get payload => {
-        'columnNames': _columnNames,
-        'data': _data,
-        'rowCount': _rowCount,
-      };
+    'columnNames': _columnNames,
+    'data': _data,
+    'rowCount': _rowCount,
+  };
 
   /// Ensures that this cursor has enough capacity.
   void _ensureCapacity(int size) {
@@ -578,8 +574,7 @@ class MatrixCursorData extends CursorData {
 /// A counterpart of MatrixCursor.RowBuilder
 /// https://developer.android.com/reference/android/database/MatrixCursor.RowBuilder
 class MatrixCursorDataRowBuilder {
-  MatrixCursorDataRowBuilder._(int row, this._cursorData)
-      : _index = row * _cursorData._columnCount {
+  MatrixCursorDataRowBuilder._(int row, this._cursorData) : _index = row * _cursorData._columnCount {
     _endIndex = _index + _cursorData._columnCount;
   }
 
