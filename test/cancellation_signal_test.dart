@@ -9,12 +9,12 @@ void main() {
 
   group('ReceivedCancellationSignal', () {
     const channel = MethodChannel(
-        'com.nt4f04und.android_content_provider/CancellationSignal/id');
+      'com.nt4f04und.android_content_provider/CancellationSignal/id',
+    );
 
     test('constructor and dispose', () async {
       int initCount = 0;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) {
         initCount += 1;
         expect(call.method, 'init');
         return null;
@@ -55,15 +55,15 @@ void main() {
     test('cancellation', () async {
       final signal = CancellationSignal();
       final channel = MethodChannel(
-          'com.nt4f04und.android_content_provider/CancellationSignal/${signal.id}');
+        'com.nt4f04und.android_content_provider/CancellationSignal/${signal.id}',
+      );
       int cancelledCount = 0;
       signal.setCancelListener(() {
         cancelledCount += 1;
       });
       await channel.invokeMockMethod('init', null);
       final completer = Completer<void>();
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) {
         completer.complete();
         return null;
       });
@@ -80,8 +80,7 @@ extension MethodChannelMockInvoke on MethodChannel {
     const codec = StandardMethodCodec();
     final data = codec.encodeMethodCall(MethodCall(method, arguments));
 
-    return TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage(
+    return TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
       name,
       data,
       (ByteData? data) {},
