@@ -3,7 +3,7 @@ description: "Demonstrates how to use the android_content_provider plugin."
 publish_to: 'none'
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.12.0
 
 dependencies:
   flutter:
