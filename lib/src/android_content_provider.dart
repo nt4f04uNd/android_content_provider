@@ -112,7 +112,7 @@ abstract class AndroidContentProvider {
         final signalId = args!['cancellationSignal'] as String?;
         final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
-          return openFileWithSignal(
+          return await openFileWithSignal(
             args['uri'] as String,
             args['mode'] as String,
             signal,
