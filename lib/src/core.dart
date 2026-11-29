@@ -2,15 +2,16 @@ part of '../android_content_provider.dart';
 
 const _uuid = Uuid();
 const _channelPrefix = 'com.nt4f04und.android_content_provider';
-const _pluginMethodCodec =
-    StandardMethodCodec(AndroidContentProviderMessageCodec());
+const _pluginMethodCodec = StandardMethodCodec(AndroidContentProviderMessageCodec());
 
 void _reportFlutterError(Object error, StackTrace stack) {
-  FlutterError.reportError(FlutterErrorDetails(
-    exception: error,
-    stack: stack,
-    library: 'android_content_provider',
-  ));
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'android_content_provider',
+    ),
+  );
 }
 
 /// Map type alias that is used in place of Android Bundle

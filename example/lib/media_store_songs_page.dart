@@ -4,7 +4,9 @@
 library;
 
 import 'package:android_content_provider/android_content_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateNotifierProvider;
+import 'package:hooks_riverpod/legacy.dart' show StateNotifier;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -14,8 +16,7 @@ class MediaStoreSongsPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final songs =
-        ref.watch(mediaStoreSongsStateHolderProvider.select((value) => value));
+    final songs = ref.watch(mediaStoreSongsStateHolderProvider.select((value) => value));
     final mediaStoreSongsManager = ref.watch(mediaStoreSongsManagerProvider);
 
     useEffect(() {
@@ -46,8 +47,7 @@ class MediaStoreSongsPage extends HookConsumerWidget {
   }
 }
 
-final mediaStoreSongsStateHolderProvider =
-    StateNotifierProvider<MediaStoreSongsStateHolder, List<SongData>?>(
+final mediaStoreSongsStateHolderProvider = StateNotifierProvider<MediaStoreSongsStateHolder, List<SongData>?>(
   (ref) => MediaStoreSongsStateHolder(),
 );
 
@@ -93,8 +93,7 @@ class MediaStoreSongsManager {
         songsData = await batch.commitRange(0, end);
       });
 
-      final songs =
-          songsData.map((data) => SongData.fromCursorData(data)).toList();
+      final songs = songsData.map((data) => SongData.fromCursorData(data)).toList();
       _mediaStoreSongsStateHolder.update(songs);
 
       // Slow!
@@ -144,13 +143,12 @@ class SongData {
 
   /// Creates an object from the data retrieved from the cursor.
   factory SongData.fromCursorData(List<Object?> data) => SongData(
-        id: data[0] as int,
-        title: data[1] as String,
-      );
+    id: data[0] as int,
+    title: data[1] as String,
+  );
 
   /// Returns a markup of what data to get from the cursor.
-  static NativeCursorGetBatch createBatch(NativeCursor cursor) =>
-      cursor.batchedGet()
-        ..getInt(0)
-        ..getString(1);
+  static NativeCursorGetBatch createBatch(NativeCursor cursor) => cursor.batchedGet()
+    ..getInt(0)
+    ..getString(1);
 }

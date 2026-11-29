@@ -6,10 +6,10 @@ abstract class ContentObserver extends Interoperable {
   /// Creates content observer.
   ContentObserver() : this._(_uuid.v4());
   ContentObserver._(this._id)
-      : _methodChannel = MethodChannel(
-          '$_channelPrefix/ContentObserver/$_id',
-          _pluginMethodCodec,
-        ) {
+    : _methodChannel = MethodChannel(
+        '$_channelPrefix/ContentObserver/$_id',
+        _pluginMethodCodec,
+      ) {
     _methodChannel.setMethodCallHandler(_handleMethodCall);
   }
 

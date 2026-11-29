@@ -65,34 +65,28 @@ void main() {
 
     test('keys, values, entries', () {
       final values = createValues();
-      expect(
-        values.keys.toList(),
-        [
-          'string_key',
-          'byte_key',
-          'int_key',
-          'long_key',
-          'float_key',
-          'double_key',
-          'bool_key',
-          'bytes_key',
-          'null_key'
-        ],
-      );
-      expect(
-        values.values.toList(),
-        [
-          'some_value',
-          0,
-          0,
-          0,
-          0.5,
-          0.5,
-          false,
-          [1, 2, 3],
-          null
-        ],
-      );
+      expect(values.keys.toList(), [
+        'string_key',
+        'byte_key',
+        'int_key',
+        'long_key',
+        'float_key',
+        'double_key',
+        'bool_key',
+        'bytes_key',
+        'null_key',
+      ]);
+      expect(values.values.toList(), [
+        'some_value',
+        0,
+        0,
+        0,
+        0.5,
+        0.5,
+        false,
+        [1, 2, 3],
+        null,
+      ]);
       expect(
         values.entries.toList().toString(),
         '[MapEntry(string_key: some_value), MapEntry(byte_key: 0), MapEntry(int_key: 0), MapEntry(long_key: 0), MapEntry(float_key: 0.5), MapEntry(double_key: 0.5), MapEntry(bool_key: false), MapEntry(bytes_key: [1, 2, 3]), MapEntry(null_key: null)]',
