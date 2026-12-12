@@ -785,14 +785,18 @@ void integrationTestContentProviderEntrypoint() async {
   //  * onLowMemory
   //  * onTrimMemory
 
-  test("openFile truncates, writes and reads a real file", () async {
+  Future<File> prepareFile(List<int> contents) async {
     final directory = await Directory.systemTemp.createTemp('open-file-');
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/test.bin');
-    await file.writeAsBytes(List.filled(16, 1));
+    await file.writeAsBytes(contents);
     provider.testFile = file;
     addTearDown(() => provider.testFile = null);
+    return file;
+  }
 
+  test("openFile truncates, writes and reads a real file", () async {
+    final file = await prepareFile(List.filled(16, 1));
     final bytes = Uint8List.fromList([0, 42, 128, 255]);
     await AndroidContentResolver.instance.callWithAuthority(
       authority: authority,
@@ -805,18 +809,43 @@ void integrationTestContentProviderEntrypoint() async {
       method: 'readFile',
     );
     expect(result!['bytes'], bytes);
+    expect(provider.fileSignal, isNull);
+  });
+
+  Future<BundleMap?> readFileWithSignal({required bool cancel}) {
+    provider.cancelFileOpen = cancel;
+    addTearDown(() {
+      provider.cancelFileOpen = false;
+      provider.fileSignal = null;
+    });
+    return AndroidContentResolver.instance.callWithAuthority(
+      authority: authority,
+      method: 'readFile',
+      arg: 'cancellable',
+    );
+  }
+
+  test("openFileWithSignal reads a file without cancellation", () async {
+    final bytes = Uint8List.fromList([0, 42, 128, 255]);
+    await prepareFile(bytes);
+
+    final result = await readFileWithSignal(cancel: false);
+
+    expect(provider.fileSignal, isNotNull);
+    expect(provider.fileSignal!.cancelled, isFalse);
+    expect(result!['bytes'], bytes);
   });
 
   test("openFileWithSignal receives cancellation while the file is opening", () async {
     await expectLater(
-      AndroidContentResolver.instance.callWithAuthority(
-        authority: authority,
-        method: 'readFile',
-        arg: 'cancellable',
-      ),
-      throwsA(isA<PlatformException>().having((e) => e.details, 'details', contains('FileNotFoundException'))),
+      readFileWithSignal(cancel: true),
+      throwsA(isA<PlatformException>().having(
+        (e) => e.details,
+        'details',
+        contains('FileNotFoundException'),
+      )),
     );
-    expect(provider.receivedFileCancellation, isTrue);
+    expect(provider.fileSignal?.cancelled, isTrue);
   });
 }
 
@@ -973,7 +1002,8 @@ class IntegrationTestAndroidContentProvider extends AndroidContentProvider {
   }
 
   File? testFile;
-  bool receivedFileCancellation = false;
+  bool cancelFileOpen = false;
+  ReceivedCancellationSignal? fileSignal;
 
   @override
   Future<String?> openFile(String uri, String mode) async {
@@ -990,8 +1020,9 @@ class IntegrationTestAndroidContentProvider extends AndroidContentProvider {
   ) async {
     expect(uri, '$providerUri/file');
     expect(mode, 'r');
-    if (cancellationSignal == null) {
-      return super.openFileWithSignal(uri, mode, null);
+    fileSignal = cancellationSignal;
+    if (cancellationSignal == null || !cancelFileOpen) {
+      return super.openFileWithSignal(uri, mode, cancellationSignal);
     }
 
     // Cancel only after the Dart listener is installed, without guessing how long the open takes.
@@ -1001,7 +1032,6 @@ class IntegrationTestAndroidContentProvider extends AndroidContentProvider {
       method: 'cancelOpenFile',
     );
     await cancelled;
-    receivedFileCancellation = cancellationSignal.cancelled;
     return null; // AndroidContentProvider turns a missing path into FileNotFoundException.
   }
 
