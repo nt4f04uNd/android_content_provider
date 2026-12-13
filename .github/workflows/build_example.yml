@@ -12,7 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        flutter_version: [ 3.44.0, 3.50.1 ]
+        include:
+          - flutter_version: 3.44.0
+            gradle_version: 8.7
+            agp_version: 8.6.0
+            kotlin_version: 2.0.0
+          - flutter_version: 3.50.1
     steps:
       - name: 📚 Git Checkout
         uses: actions/checkout@v4
@@ -27,8 +32,22 @@ jobs:
       - name: 💾 Cache Gradle
         uses: actions/cache@v4
         with:
-          key: gradle
+          key: gradle-${{ matrix.flutter_version }}
           path: /home/runner/.gradle
+
+      - name: Configure minimum Android build versions
+        if: matrix.gradle_version != ''
+        env:
+          GRADLE_VERSION: ${{ matrix.gradle_version }}
+          AGP_VERSION: ${{ matrix.agp_version }}
+          KOTLIN_VERSION: ${{ matrix.kotlin_version }}
+        shell: bash
+        run: |
+          sed -i "s/gradle-[0-9.]*-all.zip/gradle-${GRADLE_VERSION}-all.zip/" example/android/gradle/wrapper/gradle-wrapper.properties
+          sed -i "s#id(\"com.android.application\") version \"[^\"]*\"#id(\"com.android.application\") version \"${AGP_VERSION}\"#" example/android/settings.gradle.kts
+          sed -i "s#id(\"org.jetbrains.kotlin.android\") version \"[^\"]*\"#id(\"org.jetbrains.kotlin.android\") version \"${KOTLIN_VERSION}\"#" example/android/settings.gradle.kts
+          sed -i "s#com.android.tools.build:gradle:[0-9.]*#com.android.tools.build:gradle:${AGP_VERSION}#" android/build.gradle.kts
+          sed -i "s#val kotlinVersion = \"[^\"]*\"#val kotlinVersion = \"${KOTLIN_VERSION}\"#" android/build.gradle.kts
 
       - name: 🔨 Build Example Apk
         shell: bash
