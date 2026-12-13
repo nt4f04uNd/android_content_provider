@@ -113,7 +113,7 @@ abstract class AndroidContentProvider {
             ? null
             : ReceivedCancellationSignal.fromId(signalId);
         try {
-          return openFileWithSignal(
+          return await openFileWithSignal(
             args['uri'] as String,
             args['mode'] as String,
             signal,
