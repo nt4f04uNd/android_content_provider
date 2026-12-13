@@ -13,7 +13,7 @@ dependencies:
   flutter_riverpod: ^3.5.0
   hooks_riverpod: ^3.5.0
   flutter_hooks: ^0.21.3
-  permission_handler: ^13.0.2
+  permission_handler: ^12.0.3
 
   android_content_provider:
     path: ../
