@@ -17,6 +17,8 @@ jobs:
             gradle_version: 8.7
             agp_version: 8.6.0
             kotlin_version: 2.0.0
+            new_dsl: false
+            built_in_kotlin: false
           - flutter_version: 3.50.1
     steps:
       - name: 📚 Git Checkout
@@ -48,6 +50,16 @@ jobs:
           sed -i "s#id(\"org.jetbrains.kotlin.android\") version \"[^\"]*\"#id(\"org.jetbrains.kotlin.android\") version \"${KOTLIN_VERSION}\"#" example/android/settings.gradle.kts
           sed -i "s#com.android.tools.build:gradle:[0-9.]*#com.android.tools.build:gradle:${AGP_VERSION}#" android/build.gradle.kts
           sed -i "s#val kotlinVersion = \"[^\"]*\"#val kotlinVersion = \"${KOTLIN_VERSION}\"#" android/build.gradle.kts
+
+      - name: Configure Android Gradle flags
+        if: contains(toJSON(matrix), 'new_dsl')
+        env:
+          NEW_DSL: ${{ matrix.new_dsl }}
+          BUILT_IN_KOTLIN: ${{ matrix.built_in_kotlin }}
+        shell: bash
+        run: |
+          sed -i "s/^android\.newDsl=.*/android.newDsl=${NEW_DSL}/" example/android/gradle.properties
+          sed -i "s/^android\.builtInKotlin=.*/android.builtInKotlin=${BUILT_IN_KOTLIN}/" example/android/gradle.properties
 
       - name: 🔨 Build Example Apk
         shell: bash
