@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.nt4f04und.android_content_resolver_example"
-    compileSdk = Math.max(37, flutter.compileSdkVersion)
+    compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
