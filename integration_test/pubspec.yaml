@@ -3,8 +3,7 @@ description: Integration test for the android_content_provider plugin.
 publish_to: 'none'
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
-  flutter: '>=3.16.0'
+  sdk: ^3.14.0
 
 dependencies:
   flutter:
