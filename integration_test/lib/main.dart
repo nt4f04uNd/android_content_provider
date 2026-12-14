@@ -1,6 +1,7 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui';
 
@@ -784,10 +785,68 @@ void integrationTestContentProviderEntrypoint() async {
   //  * onLowMemory
   //  * onTrimMemory
 
-  // TODO: testing `openFile` and `openFileWithSignal` requires exposing Java APIs for reading and writing files
-  // test("openFile and openFileWithSignal", () async {
+  Future<File> prepareFile(List<int> contents) async {
+    final directory = await Directory.systemTemp.createTemp('open-file-');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/test.bin');
+    await file.writeAsBytes(contents);
+    provider.testFile = file;
+    addTearDown(() => provider.testFile = null);
+    return file;
+  }
 
-  // });
+  test("openFile truncates, writes and reads a real file", () async {
+    final file = await prepareFile(List.filled(16, 1));
+    final bytes = Uint8List.fromList([0, 42, 128, 255]);
+    await AndroidContentResolver.instance.callWithAuthority(
+      authority: authority,
+      method: 'writeFile',
+      extras: {'bytes': bytes},
+    );
+    expect(await file.readAsBytes(), bytes);
+    final result = await AndroidContentResolver.instance.callWithAuthority(
+      authority: authority,
+      method: 'readFile',
+    );
+    expect(result!['bytes'], bytes);
+    expect(provider.fileSignal, isNull);
+  });
+
+  Future<BundleMap?> readFileWithSignal({required bool cancel}) {
+    provider.cancelFileOpen = cancel;
+    addTearDown(() {
+      provider.cancelFileOpen = false;
+      provider.fileSignal = null;
+    });
+    return AndroidContentResolver.instance.callWithAuthority(
+      authority: authority,
+      method: 'readFile',
+      arg: 'cancellable',
+    );
+  }
+
+  test("openFileWithSignal reads a file without cancellation", () async {
+    final bytes = Uint8List.fromList([0, 42, 128, 255]);
+    await prepareFile(bytes);
+
+    final result = await readFileWithSignal(cancel: false);
+
+    expect(provider.fileSignal, isNotNull);
+    expect(provider.fileSignal!.cancelled, isFalse);
+    expect(result!['bytes'], bytes);
+  });
+
+  test("openFileWithSignal receives cancellation while the file is opening", () async {
+    await expectLater(
+      readFileWithSignal(cancel: true),
+      throwsA(isA<PlatformException>().having(
+        (e) => e.details,
+        'details',
+        contains('FileNotFoundException'),
+      )),
+    );
+    expect(provider.fileSignal?.cancelled, isTrue);
+  });
 }
 
 class IntegrationTestAndroidContentProvider extends AndroidContentProvider {
@@ -942,10 +1001,15 @@ class IntegrationTestAndroidContentProvider extends AndroidContentProvider {
     // Not testable
   }
 
+  File? testFile;
+  bool cancelFileOpen = false;
+  ReceivedCancellationSignal? fileSignal;
+
   @override
-  Future<String?> openFile(String uri, String mode) {
-    // TODO: testing `openFile` and `openFileWithSignal` requires exposing Java APIs for reading and writing files
-    return super.openFile(uri, mode);
+  Future<String?> openFile(String uri, String mode) async {
+    expect(uri, '$providerUri/file');
+    expect(mode, anyOf('wt', 'r'));
+    return testFile!.path;
   }
 
   @override
@@ -953,9 +1017,22 @@ class IntegrationTestAndroidContentProvider extends AndroidContentProvider {
     String uri,
     String mode,
     ReceivedCancellationSignal? cancellationSignal,
-  ) {
-    // TODO: testing `openFile` and `openFileWithSignal` requires exposing Java APIs for reading and writing files
-    return super.openFileWithSignal(uri, mode, cancellationSignal);
+  ) async {
+    expect(uri, '$providerUri/file');
+    expect(mode, 'r');
+    fileSignal = cancellationSignal;
+    if (cancellationSignal == null || !cancelFileOpen) {
+      return super.openFileWithSignal(uri, mode, cancellationSignal);
+    }
+
+    // Cancel only after the Dart listener is installed, without guessing how long the open takes.
+    final cancelled = waitForSignal(cancellationSignal);
+    await AndroidContentResolver.instance.callWithAuthority(
+      authority: authority,
+      method: 'cancelOpenFile',
+    );
+    await cancelled;
+    return null; // AndroidContentProvider turns a missing path into FileNotFoundException.
   }
 
   @override
