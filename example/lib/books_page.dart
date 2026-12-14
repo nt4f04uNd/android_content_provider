@@ -5,7 +5,9 @@
 library;
 
 import 'package:android_content_provider/android_content_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateNotifierProvider;
+import 'package:hooks_riverpod/legacy.dart' show StateNotifier;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,8 +17,7 @@ class BooksPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state =
-        ref.watch(booksDataStateHolderProvider.select((value) => value));
+    final state = ref.watch(booksDataStateHolderProvider.select((value) => value));
     final books = state.books;
     final bookDataManager = ref.watch(bookDataManagerProvider);
 
@@ -37,39 +38,39 @@ class BooksPage extends HookConsumerWidget {
       body: state.isLoading
           ? const Center(child: CircularProgressIndicator())
           : state.success == false
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          "Couldn't fetch books. Did you install the `example_provider` app?",
-                          textAlign: TextAlign.center,
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh),
-                          onPressed: bookDataManager.query,
-                        )
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      "Couldn't fetch books. Did you install the `example_provider` app?",
+                      textAlign: TextAlign.center,
                     ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: bookDataManager.query,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : books!.isEmpty
+          ? const Center(child: Text('No books'))
+          : ListView.builder(
+              itemCount: books.length,
+              itemBuilder: (context, index) {
+                final book = books[index];
+                return ListTile(
+                  leading: CircleAvatar(
+                    child: Text(book.id.toString()),
                   ),
-                )
-              : books!.isEmpty
-                  ? const Center(child: Text('No books'))
-                  : ListView.builder(
-                      itemCount: books.length,
-                      itemBuilder: (context, index) {
-                        final book = books[index];
-                        return ListTile(
-                          leading: CircleAvatar(
-                            child: Text(book.id.toString()),
-                          ),
-                          title: Text(book.title),
-                          subtitle: Text(book.author),
-                        );
-                      },
-                    ),
+                  title: Text(book.title),
+                  subtitle: Text(book.author),
+                );
+              },
+            ),
       bottomNavigationBar: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -85,7 +86,7 @@ class BooksPage extends HookConsumerWidget {
                   decoration: const InputDecoration(labelText: 'Book ID'),
                   keyboardType: TextInputType.number,
                   inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly
+                    FilteringTextInputFormatter.digitsOnly,
                   ], // Only numbers can be entered
                 ),
               ),
@@ -110,8 +111,7 @@ class BooksPage extends HookConsumerWidget {
   }
 }
 
-final booksDataStateHolderProvider =
-    StateNotifierProvider<BookDataStateHolder, BooksState>(
+final booksDataStateHolderProvider = StateNotifierProvider<BookDataStateHolder, BooksState>(
   (ref) => BookDataStateHolder(),
 );
 
@@ -154,8 +154,7 @@ class BookDataManager {
   BookDataManager(this._bookDataStateHolder);
 
   /// A URI of the content provider defined in `example_provider` app.
-  static const _baseUri =
-      'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
+  static const _baseUri = 'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
   static const _booksUri = '$_baseUri/books';
 
   /// Calls [AndroidContentResolver.query].
@@ -175,11 +174,9 @@ class BookDataManager {
 
     // Fetch the data
     final batch = BookData.createBatch(cursor);
-    final bookCount =
-        (await cursor.batchedGet().getCount().commit()).first as int;
+    final bookCount = (await cursor.batchedGet().getCount().commit()).first as int;
     final booksData = await batch.commitRange(0, bookCount);
-    final books =
-        booksData.map((data) => BookData.fromCursorData(data)).toList();
+    final books = booksData.map((data) => BookData.fromCursorData(data)).toList();
 
     _bookDataStateHolder.updateBooks(books);
     _bookDataStateHolder.updateSuccess(true);
@@ -237,17 +234,16 @@ class BookData {
 
   /// Creates an object from the data retrieved from the cursor.
   factory BookData.fromCursorData(List<Object?> data) => BookData(
-        id: data[0] as int,
-        title: data[1] as String,
-        author: data[2] as String,
-      );
+    id: data[0] as int,
+    title: data[1] as String,
+    author: data[2] as String,
+  );
 
   /// Returns a markup of what data to get from the cursor.
-  static NativeCursorGetBatch createBatch(NativeCursor cursor) =>
-      cursor.batchedGet()
-        ..getInt(0)
-        ..getString(1)
-        ..getString(2);
+  static NativeCursorGetBatch createBatch(NativeCursor cursor) => cursor.batchedGet()
+    ..getInt(0)
+    ..getString(1)
+    ..getString(2);
 
   ContentValues toContentValues() => ContentValues()
     ..putInt('id', id)
