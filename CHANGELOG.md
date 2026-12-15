@@ -1,3 +1,7 @@
+### 0.5.3
+
+* Fix `openFileWithSignal` disposing the cancellation signal before the call completed.
+
 ### 0.5.2
 
 * (Internal change) Simplify Android buildscript, removed log on every build
