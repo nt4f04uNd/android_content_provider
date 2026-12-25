@@ -1,19 +1,6 @@
 group = "com.nt4f04und.android_content_provider"
 version = "1.0-SNAPSHOT"
 
-buildscript {
-    val kotlinVersion = "2.4.20"
-    repositories {
-        google()
-        mavenCentral()
-    }
-
-    dependencies {
-        classpath("com.android.tools.build:gradle:9.3.1")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
-    }
-}
-
 allprojects {
     repositories {
         google()
