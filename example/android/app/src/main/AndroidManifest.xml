@@ -2,7 +2,7 @@
    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
 
    <application
-        android:label="android_content_provider_example"
+        android:label="android_content_resolver_example"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

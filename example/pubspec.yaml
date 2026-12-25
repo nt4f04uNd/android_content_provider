@@ -1,4 +1,4 @@
-name: android_content_provider_example
+name: android_content_resolver_example
 description: "Demonstrates how to use the android_content_provider plugin."
 publish_to: 'none'
 
