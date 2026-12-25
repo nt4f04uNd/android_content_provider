@@ -59,5 +59,6 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.core:core-ktx:1.7.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
