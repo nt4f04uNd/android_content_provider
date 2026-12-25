@@ -92,38 +92,44 @@ const updateWithExtrasTest = '$providerUri/updateWithExtrasTest';
 const queryCursorInvalidNotificationUriTest = '$providerUri/queryCursorInvalidNotificationUriTest';
 const nullableCursorTest = '$providerUri/nullableCursorTest';
 
-final throwsSecurityException = throwsA(isA<PlatformException>().having(
-  (e) => e.details,
-  'details',
-  stringContainsInOrder([
-    'SecurityException',
-    'expected to find a valid ContentProvider for this authority',
-  ]),
-));
-
-final throwsMissingColumn = throwsA(isA<PlatformException>().having(
-  (e) => e.details,
-  'details',
-  contains("column 'missing-column' does not exist"),
-));
-
-typedef OnChangeCallback = void Function(
-  bool selfChange,
-  String? uri,
-  int flags,
+final throwsSecurityException = throwsA(
+  isA<PlatformException>().having(
+    (e) => e.details,
+    'details',
+    stringContainsInOrder([
+      'SecurityException',
+      'expected to find a valid ContentProvider for this authority',
+    ]),
+  ),
 );
-typedef OnChangeUrisCallback = void Function(
-  bool selfChange,
-  List<String?> uris,
-  int flags,
+
+final throwsMissingColumn = throwsA(
+  isA<PlatformException>().having(
+    (e) => e.details,
+    'details',
+    contains("column 'missing-column' does not exist"),
+  ),
 );
+
+typedef OnChangeCallback =
+    void Function(
+      bool selfChange,
+      String? uri,
+      int flags,
+    );
+typedef OnChangeUrisCallback =
+    void Function(
+      bool selfChange,
+      List<String?> uris,
+      int flags,
+    );
 
 class TestContentObserver extends ContentObserver {
   TestContentObserver({
     OnChangeCallback? onChange,
     OnChangeUrisCallback? onChangeUris,
-  })  : _onChange = onChange,
-        _onChangeUris = onChangeUris;
+  }) : _onChange = onChange,
+       _onChangeUris = onChangeUris;
 
   final OnChangeCallback? _onChange;
   final OnChangeUrisCallback? _onChangeUris;
@@ -525,7 +531,7 @@ Future<void> main() async {
               double,
               double,
               Null,
-            ]
+            ],
           ]);
         }
 
@@ -558,39 +564,45 @@ Future<void> main() async {
         cursor.close();
       }
 
-      await testCursor(await AndroidContentResolver.instance.query(
-        uri: providerUri,
-        projection: Stubs.stringList,
-        selection: Stubs.string,
-        selectionArgs: Stubs.stringList,
-        sortOrder: Stubs.string,
-      ));
+      await testCursor(
+        await AndroidContentResolver.instance.query(
+          uri: providerUri,
+          projection: Stubs.stringList,
+          selection: Stubs.string,
+          selectionArgs: Stubs.stringList,
+          sortOrder: Stubs.string,
+        ),
+      );
 
       final queryWithSignalSignal = CancellationSignal();
       Future.delayed(
         const Duration(milliseconds: 100),
         queryWithSignalSignal.cancel,
       );
-      await testCursor(await AndroidContentResolver.instance.queryWithSignal(
-        uri: providerUri,
-        projection: Stubs.stringList,
-        selection: Stubs.string,
-        selectionArgs: Stubs.stringList,
-        sortOrder: Stubs.string,
-        cancellationSignal: queryWithSignalSignal,
-      ));
+      await testCursor(
+        await AndroidContentResolver.instance.queryWithSignal(
+          uri: providerUri,
+          projection: Stubs.stringList,
+          selection: Stubs.string,
+          selectionArgs: Stubs.stringList,
+          sortOrder: Stubs.string,
+          cancellationSignal: queryWithSignalSignal,
+        ),
+      );
 
       final queryWithExtrasSignal = CancellationSignal();
       Future.delayed(
         const Duration(milliseconds: 100),
         queryWithExtrasSignal.cancel,
       );
-      await testCursor(await AndroidContentResolver.instance.queryWithExtras(
-        uri: queryWithExtrasTest,
-        projection: Stubs.stringList,
-        queryArgs: Stubs.sql_extras,
-        cancellationSignal: queryWithExtrasSignal,
-      ));
+      await testCursor(
+        await AndroidContentResolver.instance.queryWithExtras(
+          uri: queryWithExtrasTest,
+          projection: Stubs.stringList,
+          queryArgs: Stubs.sql_extras,
+          cancellationSignal: queryWithExtrasSignal,
+        ),
+      );
     });
 
     test("query fails with invalid notification URIs", () async {
@@ -735,35 +747,36 @@ void integrationTestContentProviderEntrypoint() async {
   });
 
   test(
-      "callingInfo - getCallingAttributionTag, getCallingPackage, getCallingPackageUnchecked and onCallingPackageChanged",
-      () async {
-    expect(await provider.getCallingAttributionTag(), null);
-    expect(await provider.getCallingPackage(), null);
-    expect(await provider.getCallingPackageUnchecked(), null);
-    // warm-up call to start recording
-    await AndroidContentResolver.instance.callWithAuthority(
-      authority: authority,
-      method: callingInfoTest,
-      arg: 'start',
-    );
-    final resolverResult = await AndroidContentResolver.instance.callWithAuthority(
-      authority: authority,
-      method: callingInfoTest,
-      arg: 'end',
-    );
-    expect(resolverResult!['result'], [
-      {
-        'getCallingAttributionTag': null,
-        'getCallingPackage': null,
-        'getCallingPackageUnchecked': null,
-      },
-      {
-        'getCallingAttributionTag': null,
-        'getCallingPackage': 'com.nt4f04und.android_content_provider_integration_test',
-        'getCallingPackageUnchecked': 'com.nt4f04und.android_content_provider_integration_test',
-      },
-    ]);
-  });
+    "callingInfo - getCallingAttributionTag, getCallingPackage, getCallingPackageUnchecked and onCallingPackageChanged",
+    () async {
+      expect(await provider.getCallingAttributionTag(), null);
+      expect(await provider.getCallingPackage(), null);
+      expect(await provider.getCallingPackageUnchecked(), null);
+      // warm-up call to start recording
+      await AndroidContentResolver.instance.callWithAuthority(
+        authority: authority,
+        method: callingInfoTest,
+        arg: 'start',
+      );
+      final resolverResult = await AndroidContentResolver.instance.callWithAuthority(
+        authority: authority,
+        method: callingInfoTest,
+        arg: 'end',
+      );
+      expect(resolverResult!['result'], [
+        {
+          'getCallingAttributionTag': null,
+          'getCallingPackage': null,
+          'getCallingPackageUnchecked': null,
+        },
+        {
+          'getCallingAttributionTag': null,
+          'getCallingPackage': 'com.nt4f04und.android_content_provider_integration_test',
+          'getCallingPackageUnchecked': 'com.nt4f04und.android_content_provider_integration_test',
+        },
+      ]);
+    },
+  );
 
   // Not testable:
   //  * onLowMemory
@@ -823,11 +836,13 @@ void integrationTestContentProviderEntrypoint() async {
   test("openFileWithSignal receives cancellation while the file is opening", () async {
     await expectLater(
       readFileWithSignal(cancel: true),
-      throwsA(isA<PlatformException>().having(
-        (e) => e.details,
-        'details',
-        contains('FileNotFoundException'),
-      )),
+      throwsA(
+        isA<PlatformException>().having(
+          (e) => e.details,
+          'details',
+          contains('FileNotFoundException'),
+        ),
+      ),
     );
     expect(provider.fileSignal?.cancelled, isTrue);
   });

@@ -64,10 +64,10 @@ class BookData {
   List<Object?> toCursorRow() => [id, title, author];
 
   factory BookData.fromContentValues(ContentValues contentValues) => BookData(
-        id: contentValues.getInt('id')!,
-        title: contentValues.getString('title')!,
-        author: contentValues.getString('author')!,
-      );
+    id: contentValues.getInt('id')!,
+    title: contentValues.getString('title')!,
+    author: contentValues.getString('author')!,
+  );
 }
 
 const baseUri = 'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
