@@ -46,8 +46,7 @@ class ReceivedCancellationSignal extends Interoperable {
   /// Creates cancellation signal from an existing ID.
   @visibleForTesting
   ReceivedCancellationSignal.fromId(this._id)
-      : __methodChannel =
-            MethodChannel('$_channelPrefix/CancellationSignal/$_id') {
+    : __methodChannel = MethodChannel('$_channelPrefix/CancellationSignal/$_id') {
     _methodChannel.setMethodCallHandler(_handleMethodCall);
     _methodChannel.invokeMethod<void>('init');
   }

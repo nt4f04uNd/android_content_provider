@@ -39,8 +39,7 @@ class ContentValues {
       return false;
     }
     for (final String key in keys) {
-      if (!other.containsKey(key) ||
-          _maybeUnwrapValue(other._map[key]) != _maybeUnwrapValue(_map[key])) {
+      if (!other.containsKey(key) || _maybeUnwrapValue(other._map[key]) != _maybeUnwrapValue(_map[key])) {
         return false;
       }
     }
@@ -86,8 +85,7 @@ class ContentValues {
 
   /// The entries of these [ContentValues].
   Iterable<MapEntry<String, Object?>> get entries {
-    return keys.map((String key) =>
-        MapEntry<String, Object?>(key, _maybeUnwrapValue(_map[key])));
+    return keys.map((String key) => MapEntry<String, Object?>(key, _maybeUnwrapValue(_map[key])));
   }
 
   // Unwraps the values and returns a primitive.

@@ -20,16 +20,14 @@ part of '../android_content_provider.dart';
 abstract class AndroidContentProvider {
   /// Creates a communication interface with native Android ContentProvider.
   AndroidContentProvider(this.authority)
-      : _methodChannel = MethodChannel(
-          '$_channelPrefix/ContentProvider/$authority',
-          _pluginMethodCodec,
-        ) {
+    : _methodChannel = MethodChannel('$_channelPrefix/ContentProvider/$authority', _pluginMethodCodec) {
     assert(() {
       if (_debugSetUp) {
         throw StateError(
-            "AndroidContentProvider has already been created in this isolate. "
-            "Each AndroidContentProvider must have a unique entrypoint and be created only once in it. "
-            "Make sure you followed the installation intructions from README.");
+          "AndroidContentProvider has already been created in this isolate. "
+          "Each AndroidContentProvider must have a unique entrypoint and be created only once in it. "
+          "Make sure you followed the installation intructions from README.",
+        );
       }
       return _debugSetUp = true;
     }());
@@ -48,16 +46,9 @@ abstract class AndroidContentProvider {
     final BundleMap? args = _asMap<String, Object?>(methodCall.arguments);
     switch (methodCall.method) {
       case 'bulkInsert':
-        return bulkInsert(
-          args!['uri'] as String,
-          _asList(args['values'])!,
-        );
+        return bulkInsert(args!['uri'] as String, _asList(args['values'])!);
       case 'call':
-        return call(
-          args!['method'] as String,
-          args['arg'] as String?,
-          args['extras'] as BundleMap?,
-        );
+        return call(args!['method'] as String, args['arg'] as String?, args['extras'] as BundleMap?);
       case 'callWithAuthority':
         return callWithAuthority(
           args!['authority'] as String,
@@ -68,34 +59,17 @@ abstract class AndroidContentProvider {
       case 'canonicalize':
         return canonicalize(args!['url'] as String);
       case 'delete':
-        return delete(
-          args!['uri'] as String,
-          args['selection'] as String?,
-          _asList(args['selectionArgs']),
-        );
+        return delete(args!['uri'] as String, args['selection'] as String?, _asList(args['selectionArgs']));
       case 'deleteWithExtras':
-        return deleteWithExtras(
-          args!['uri'] as String,
-          args['extras'] as BundleMap?,
-        );
+        return deleteWithExtras(args!['uri'] as String, args['extras'] as BundleMap?);
       case 'getStreamTypes':
-        return getStreamTypes(
-          args!['uri'] as String,
-          args['mimeTypeFilter'] as String,
-        );
+        return getStreamTypes(args!['uri'] as String, args['mimeTypeFilter'] as String);
       case 'getType':
         return getType(args!['uri'] as String);
       case 'insert':
-        return insert(
-          args!['uri'] as String,
-          args['values'] as ContentValues?,
-        );
+        return insert(args!['uri'] as String, args['values'] as ContentValues?);
       case 'insertWithExtras':
-        return insertWithExtras(
-          args!['uri'] as String,
-          args['values'] as ContentValues?,
-          args['extras'] as BundleMap?,
-        );
+        return insertWithExtras(args!['uri'] as String, args['values'] as ContentValues?, args['extras'] as BundleMap?);
       case 'onCallingPackageChanged':
         return onCallingPackageChanged();
       case 'onLowMemory':
@@ -103,21 +77,12 @@ abstract class AndroidContentProvider {
       case 'onTrimMemory':
         return onTrimMemory(args!['level'] as int);
       case 'openFile':
-        return openFile(
-          args!['uri'] as String,
-          args['mode'] as String,
-        );
+        return openFile(args!['uri'] as String, args['mode'] as String);
       case 'openFileWithSignal':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
-          return await openFileWithSignal(
-            args['uri'] as String,
-            args['mode'] as String,
-            signal,
-          );
+          return await openFileWithSignal(args['uri'] as String, args['mode'] as String, signal);
         } finally {
           signal?.dispose();
         }
@@ -132,9 +97,7 @@ abstract class AndroidContentProvider {
         return result?.toMap();
       case 'queryWithSignal':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
           final result = await queryWithSignal(
             args['uri'] as String,
@@ -150,9 +113,7 @@ abstract class AndroidContentProvider {
         }
       case 'queryWithExtras':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
           final result = await queryWithExtras(
             args['uri'] as String,
@@ -166,15 +127,9 @@ abstract class AndroidContentProvider {
         }
       case 'refresh':
         final signalId = args!['cancellationSignal'] as String?;
-        final signal = signalId == null
-            ? null
-            : ReceivedCancellationSignal.fromId(signalId);
+        final signal = signalId == null ? null : ReceivedCancellationSignal.fromId(signalId);
         try {
-          final result = await refresh(
-            args['uri'] as String,
-            _asMap(args['extras']),
-            signal,
-          );
+          final result = await refresh(args['uri'] as String, _asMap(args['extras']), signal);
           return result;
         } finally {
           signal?.dispose();
@@ -189,16 +144,9 @@ abstract class AndroidContentProvider {
           _asList(args['selectionArgs']),
         );
       case 'updateWithExtras':
-        return updateWithExtras(
-          args!['uri'] as String,
-          args['values'] as ContentValues?,
-          _asMap(args['extras']),
-        );
+        return updateWithExtras(args!['uri'] as String, args['values'] as ContentValues?, _asMap(args['extras']));
       default:
-        throw PlatformException(
-          code: 'unimplemented',
-          message: 'Method not implemented: ${methodCall.method}',
-        );
+        throw PlatformException(code: 'unimplemented', message: 'Method not implemented: ${methodCall.method}');
     }
   }
 
@@ -255,12 +203,7 @@ abstract class AndroidContentProvider {
 
   /// call(authority: String, method: String, arg: String?, extras: Bundle?): Bundle?
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#call
-  Future<BundleMap?> callWithAuthority(
-    String authority,
-    String method,
-    String? arg,
-    BundleMap? extras,
-  ) async {
+  Future<BundleMap?> callWithAuthority(String authority, String method, String? arg, BundleMap? extras) async {
     return call(method, arg, extras);
   }
 
@@ -289,18 +232,13 @@ abstract class AndroidContentProvider {
   @native
   @RequiresApiOrNoop(29)
   Future<CallingIdentity?> clearCallingIdentity() async {
-    final result =
-        await _methodChannel.invokeMethod<String>('clearCallingIdentity');
+    final result = await _methodChannel.invokeMethod<String>('clearCallingIdentity');
     return result == null ? null : CallingIdentity.fromId(result);
   }
 
   /// `delete(uri: Uri, selection: String?, selectionArgs: Array<String!>?): Int`
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#delete
-  Future<int> delete(
-    String uri,
-    String? selection,
-    List<String>? selectionArgs,
-  );
+  Future<int> delete(String uri, String? selection, List<String>? selectionArgs);
 
   /// delete(uri: Uri, extras: Bundle?): Int
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#delete_1
@@ -381,10 +319,7 @@ abstract class AndroidContentProvider {
 
   /// `getStreamTypes(uri: Uri, mimeTypeFilter: String): Array<String!>?`
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#getstreamtypes
-  Future<List<String>?> getStreamTypes(
-    String uri,
-    String mimeTypeFilter,
-  ) async {
+  Future<List<String>?> getStreamTypes(String uri, String mimeTypeFilter) async {
     return null;
   }
 
@@ -398,11 +333,7 @@ abstract class AndroidContentProvider {
 
   /// insert(uri: Uri, values: ContentValues?, extras: Bundle?): Uri?
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#insert_1
-  Future<String?> insertWithExtras(
-    String uri,
-    ContentValues? values,
-    BundleMap? extras,
-  ) {
+  Future<String?> insertWithExtras(String uri, ContentValues? values, BundleMap? extras) {
     return insert(uri, values);
   }
 
@@ -455,11 +386,7 @@ abstract class AndroidContentProvider {
 
   /// openFile(uri: Uri, mode: String, signal: CancellationSignal?): ParcelFileDescriptor?
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#openfile_1
-  Future<String?> openFileWithSignal(
-    String uri,
-    String mode,
-    ReceivedCancellationSignal? cancellationSignal,
-  ) async {
+  Future<String?> openFileWithSignal(String uri, String mode, ReceivedCancellationSignal? cancellationSignal) async {
     return openFile(uri, mode);
   }
 
@@ -508,22 +435,13 @@ abstract class AndroidContentProvider {
     ReceivedCancellationSignal? cancellationSignal,
   ) async {
     if (queryArgs == null) {
-      return queryWithSignal(
-        uri,
-        projection,
-        null,
-        null,
-        null,
-        cancellationSignal,
-      );
+      return queryWithSignal(uri, projection, null, null, null, cancellationSignal);
     }
 
     // if client doesn't supply an SQL sort order argument, attempt to build one from
     // QUERY_ARG_SORT* arguments.
-    var sortClause =
-        queryArgs[AndroidContentResolver.QUERY_ARG_SQL_SORT_ORDER] as String?;
-    if (sortClause == null &&
-        queryArgs.containsKey(AndroidContentResolver.QUERY_ARG_SORT_COLUMNS)) {
+    var sortClause = queryArgs[AndroidContentResolver.QUERY_ARG_SQL_SORT_ORDER] as String?;
+    if (sortClause == null && queryArgs.containsKey(AndroidContentResolver.QUERY_ARG_SORT_COLUMNS)) {
       sortClause = AndroidContentResolver.createSqlSortClause(queryArgs);
     }
 
@@ -539,11 +457,7 @@ abstract class AndroidContentProvider {
 
   /// refresh(uri: Uri!, extras: Bundle?, cancellationSignal: CancellationSignal?): Boolean
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#refresh
-  Future<bool> refresh(
-    String uri,
-    BundleMap? extras,
-    ReceivedCancellationSignal? cancellationSignal,
-  ) async {
+  Future<bool> refresh(String uri, BundleMap? extras, ReceivedCancellationSignal? cancellationSignal) async {
     return false;
   }
 
@@ -552,9 +466,7 @@ abstract class AndroidContentProvider {
   @native
   @RequiresApiOrNoop(29)
   Future<void> restoreCallingIdentity(CallingIdentity identity) {
-    return _methodChannel.invokeMethod<String>('restoreCallingIdentity', {
-      'identity': identity.id,
-    });
+    return _methodChannel.invokeMethod<String>('restoreCallingIdentity', {'identity': identity.id});
   }
 
   // shutdown(): Unit
@@ -574,20 +486,11 @@ abstract class AndroidContentProvider {
 
   /// `update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String!>?): Int`
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#update
-  Future<int> update(
-    String uri,
-    ContentValues? values,
-    String? selection,
-    List<String>? selectionArgs,
-  );
+  Future<int> update(String uri, ContentValues? values, String? selection, List<String>? selectionArgs);
 
   /// update(uri: Uri, values: ContentValues?, extras: Bundle?): Int
   /// https://developer.android.com/reference/kotlin/android/content/ContentProvider#update_1
-  Future<int> updateWithExtras(
-    String uri,
-    ContentValues? values,
-    BundleMap? extras,
-  ) async {
+  Future<int> updateWithExtras(String uri, ContentValues? values, BundleMap? extras) async {
     if (extras == null) {
       return update(uri, values, null, null);
     }

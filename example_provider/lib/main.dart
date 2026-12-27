@@ -7,7 +7,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:android_content_provider/android_content_provider.dart';
 import 'package:collection/collection.dart';
 
@@ -64,14 +64,13 @@ class BookData {
   List<Object?> toCursorRow() => [id, title, author];
 
   factory BookData.fromContentValues(ContentValues contentValues) => BookData(
-        id: contentValues.getInt('id')!,
-        title: contentValues.getString('title')!,
-        author: contentValues.getString('author')!,
-      );
+    id: contentValues.getInt('id')!,
+    title: contentValues.getString('title')!,
+    author: contentValues.getString('author')!,
+  );
 }
 
-const baseUri =
-    'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
+const baseUri = 'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
 const booksUri = '$baseUri/books';
 
 class MyAndroidContentProvider extends AndroidContentProvider {
@@ -117,8 +116,7 @@ class MyAndroidContentProvider extends AndroidContentProvider {
       if (id == null) {
         debugPrint('could not find $id');
       } else {
-        final book =
-            _booksDataList.firstWhereOrNull((element) => element.id == id);
+        final book = _booksDataList.firstWhereOrNull((element) => element.id == id);
         if (book != null) {
           _booksDataList.remove(book);
           debugPrint('successfully removed book with id $id');
