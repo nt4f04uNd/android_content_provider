@@ -115,8 +115,9 @@ final booksDataStateHolderProvider = StateNotifierProvider<BookDataStateHolder, 
   (ref) => BookDataStateHolder(),
 );
 
-final bookDataManagerProvider = Provider(
+final bookDataManagerProvider = Provider.autoDispose(
   (ref) => BookDataManager(
+    ref,
     ref.watch(booksDataStateHolderProvider.notifier),
   ),
 );
@@ -149,37 +150,57 @@ class BookDataStateHolder extends StateNotifier<BooksState> {
 }
 
 class BookDataManager {
+  final Ref _ref;
   final BookDataStateHolder _bookDataStateHolder;
+  bool _observing = false;
 
-  BookDataManager(this._bookDataStateHolder);
+  BookDataManager(this._ref, this._bookDataStateHolder);
 
   /// A URI of the content provider defined in `example_provider` app.
   static const _baseUri = 'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
   static const _booksUri = '$_baseUri/books';
 
-  /// Calls [AndroidContentResolver.query].
-  /// We are calling anther app to access its functions, in this case, list a collection of books.
+  // Observe the collection once. Deletes notify individual book URIs.
+  Future<void> _observeBooks() async {
+    final observer = BookContentObserver(this);
+    try {
+      await AndroidContentResolver.instance.registerContentObserver(
+        uri: _booksUri,
+        notifyForDescendants: true,
+        observer: observer,
+      );
+      if (!_ref.mounted) return;
+      _ref.onDispose(observer.unregister);
+      _observing = true;
+    } finally {
+      if (!_observing) await observer.unregister();
+    }
+  }
+
   Future<void> query() async {
+    if (!_ref.mounted) return;
     _bookDataStateHolder.setLoading();
 
-    final cursor = await AndroidContentResolver.instance.query(uri: _booksUri);
-    if (cursor == null) {
-      _bookDataStateHolder.updateSuccess(false);
-      return;
+    NativeCursor? cursor;
+    List<BookData>? books;
+    try {
+      if (!_observing) await _observeBooks();
+      if (!_ref.mounted) return;
+      cursor = await AndroidContentResolver.instance.query(uri: _booksUri);
+      if (cursor != null && _ref.mounted) {
+        final bookCount = (await cursor.batchedGet().getCount().commit()).first as int;
+        final rows = await BookData.createBatch(cursor).commitRange(0, bookCount);
+        books = rows.map(BookData.fromCursorData).toList();
+      }
+    } on PlatformException catch (error) {
+      debugPrint('Could not load books: $error');
+    } finally {
+      await cursor?.close();
     }
 
-    // Register observer to re-request data when the owning app sends notifications
-    // that the underlying data changed.
-    await cursor.registerContentObserver(BookContentObserver(this));
-
-    // Fetch the data
-    final batch = BookData.createBatch(cursor);
-    final bookCount = (await cursor.batchedGet().getCount().commit()).first as int;
-    final booksData = await batch.commitRange(0, bookCount);
-    final books = booksData.map((data) => BookData.fromCursorData(data)).toList();
-
+    if (!_ref.mounted) return;
     _bookDataStateHolder.updateBooks(books);
-    _bookDataStateHolder.updateSuccess(true);
+    _bookDataStateHolder.updateSuccess(books != null);
   }
 
   /// Calls [AndroidContentResolver.delete].
@@ -207,11 +228,17 @@ class BookContentObserver extends ContentObserver {
 
   BookContentObserver(this._bookDataManager);
 
+  Future<void> unregister() async {
+    try {
+      await AndroidContentResolver.instance.unregisterContentObserver(this);
+    } finally {
+      dispose();
+    }
+  }
+
   @override
   void onChange(bool selfChange, String? uri, int flags) {
-    debugPrint('selfChange $selfChange uri $uri flags $flags');
-    // Re-request on update
-    _bookDataManager.query();
+    if (_bookDataManager._observing) _bookDataManager.query();
   }
 }
 
