@@ -1,17 +1,9 @@
 # android_content_provider [![pub package](https://img.shields.io/pub/v/android_content_provider.svg)](https://pub.dev/packages/android_content_provider)
 
-This plugin exposes ContentProvider and related ContentResolver APIs on Android.
+Use Android content providers from Flutter.
 
-### Threading and performance
-
-Each `AndroidContentProvider` has its own Dart isolate. By default, its Dart code
-shares the Android main thread with your app's UI. Keep synchronous work short
-and call a local provider from a worker thread in native code.
-`AndroidContentResolver` already runs its native requests on a background queue.
-
-* [Threading model](doc/threading.md) explains how Android waits for a Dart `Future` and why the plugin uses this design.
-* [Performance cookbook](doc/performance.md) covers slow queries, dropped frames and deadlocks.
-* [Running a provider in a separate process](doc/separate_process.md) is experimental. Check the memory, storage and IPC trade-offs first.
+* To read or update data from an existing provider, use `AndroidContentResolver`. See the [client example](example/lib/books_page.dart).
+* To share your app's data with other apps, [configure `AndroidContentProvider`](#configuring-androidcontentprovider).
 
 ### Android 11 package visibility
 
@@ -35,7 +27,8 @@ To fix this, add to your `AndroidManifest.xml` a new [`<queries>`](https://devel
 
 ### Configuring `AndroidContentProvider`
 
-You may ignore these steps if you only want to use `AndroidContentResolver`.
+Each provider has its own Dart isolate. By default, it shares the Android main
+thread with your app's UI. Keep synchronous work short to [avoid dropped frames](#threading-and-performance).
 
 1. If the provider and UI run in the same process, use the plugin's
    `FlutterEngineGroup` in your `MainActivity` to reduce engine startup time and memory use.
@@ -200,3 +193,12 @@ void exampleContentProviderEntrypoint() {
   MyAndroidContentProvider('com.example.myapp.MyAndroidContentProvider');
 }
 ```
+
+### Threading and performance
+
+When calling a local provider from native Android code, use a worker thread.
+`AndroidContentResolver` already runs its native requests on a background queue.
+
+* [Threading model](doc/threading.md) explains how Android waits for a Dart `Future` and why the plugin uses this design.
+* [Performance cookbook](doc/performance.md) covers slow queries, dropped frames and deadlocks.
+* [Running a provider in a separate process](doc/separate_process.md) is experimental. Check the memory, storage and IPC trade-offs first.
