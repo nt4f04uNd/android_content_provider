@@ -23,6 +23,11 @@ class BooksPage extends HookConsumerWidget {
 
     final textEditingController = useTextEditingController();
 
+    useEffect(() {
+      bookDataManager.init();
+      return bookDataManager.dispose;
+    }, [bookDataManager]);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Books example'),
@@ -108,12 +113,11 @@ final booksDataStateHolderProvider = StateNotifierProvider.autoDispose<BookDataS
   (ref) => BookDataStateHolder(),
 );
 
-final bookDataManagerProvider = Provider.autoDispose((ref) {
-  final manager = BookDataManager(ref.watch(booksDataStateHolderProvider.notifier));
-  manager.init();
-  ref.onDispose(manager.dispose);
-  return manager;
-});
+final bookDataManagerProvider = Provider.autoDispose(
+  (ref) => BookDataManager(
+    ref.watch(booksDataStateHolderProvider.notifier),
+  ),
+);
 
 class BooksState {
   final List<BookData>? books;
