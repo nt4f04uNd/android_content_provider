@@ -2,6 +2,17 @@
 
 This plugin exposes ContentProvider and related ContentResolver APIs on Android.
 
+### Threading and performance
+
+Each `AndroidContentProvider` has its own Dart isolate. By default, its Dart code
+shares the Android main thread with your app's UI. Keep synchronous work short
+and call a local provider from a worker thread in native code.
+`AndroidContentResolver` already runs its native requests on a background queue.
+
+* [Threading model](doc/threading.md) explains how Android waits for a Dart `Future` and why the plugin uses this design.
+* [Performance cookbook](doc/performance.md) covers slow queries, dropped frames and deadlocks.
+* [Running a provider in a separate process](doc/separate_process.md) is experimental. Check the memory, storage and IPC trade-offs first.
+
 ### Android 11 package visibility
 
 Android 11 introduced a security mechanism that is called a [package visibility](https://developer.android.com/training/package-visibility).
@@ -26,8 +37,8 @@ To fix this, add to your `AndroidManifest.xml` a new [`<queries>`](https://devel
 
 You may ignore these steps if you only want to use `AndroidContentResolver`.
 
-1. Use the `FlutterEngineGroup`, provided by the plugin, in your `MainActivity`
-   to improve performance and reduce memory footprint from engine creation.
+1. If the provider and UI run in the same process, use the plugin's
+   `FlutterEngineGroup` in your `MainActivity` to reduce engine startup time and memory use.
 
    This step is optional, but is strongly recommended.
 
