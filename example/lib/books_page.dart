@@ -23,13 +23,6 @@ class BooksPage extends HookConsumerWidget {
 
     final textEditingController = useTextEditingController();
 
-    useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((timestamp) {
-        bookDataManager.query();
-      });
-      return null;
-    }, const []);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Books example'),
@@ -50,7 +43,7 @@ class BooksPage extends HookConsumerWidget {
                     ),
                     IconButton(
                       icon: const Icon(Icons.refresh),
-                      onPressed: bookDataManager.query,
+                      onPressed: () => ref.invalidate(bookDataManagerProvider),
                     ),
                   ],
                 ),
@@ -117,6 +110,7 @@ final booksDataStateHolderProvider = StateNotifierProvider.autoDispose<BookDataS
 
 final bookDataManagerProvider = Provider.autoDispose((ref) {
   final manager = BookDataManager(ref.watch(booksDataStateHolderProvider.notifier));
+  manager.init();
   ref.onDispose(manager.dispose);
   return manager;
 });
@@ -151,7 +145,8 @@ class BookDataStateHolder extends StateNotifier<BooksState> {
 class BookDataManager {
   final BookDataStateHolder _bookDataStateHolder;
   final _resolver = AndroidContentResolver.instance;
-  Future<BookContentObserver?>? _registration;
+  late final _observer = BookContentObserver(this);
+  late final Future<void> _registration;
   bool _disposed = false;
 
   BookDataManager(this._bookDataStateHolder);
@@ -160,35 +155,28 @@ class BookDataManager {
   static const _baseUri = 'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
   static const _booksUri = '$_baseUri/books';
 
-  // Register observer to re-request data when the owning app sends notifications
-  // that the underlying data changed.
-  Future<BookContentObserver?> _registerObserver() async {
-    final observer = BookContentObserver(this);
-    try {
-      await _resolver.registerContentObserver(
-        uri: _booksUri,
-        notifyForDescendants: true, // Deletions notify individual book URIs.
-        observer: observer,
-      );
-      return observer;
-    } on PlatformException catch (error) {
-      debugPrint('Could not observe books: $error');
-      await _unregisterObserver(observer);
-      _registration = null; // Retry on the next query.
-      return null;
-    }
-  }
-
-  Future<void> _unregisterObserver(BookContentObserver observer) async {
-    observer.dispose();
-    await _resolver.unregisterContentObserver(observer);
+  Future<void> init() async {
+    // Register observer to re-request data when the owning app sends notifications
+    // that the underlying data changed.
+    _registration = _resolver
+        .registerContentObserver(
+          uri: _booksUri,
+          notifyForDescendants: true, // Deletions notify individual book URIs.
+          observer: _observer,
+        )
+        .onError<PlatformException>((error, _) {
+          debugPrint('Could not observe books: $error');
+        });
+    await _registration;
+    await query();
   }
 
   Future<void> dispose() async {
     _disposed = true;
+    _observer.dispose();
     // The page may close while Android is still registering the observer.
-    final observer = await _registration;
-    if (observer != null) await _unregisterObserver(observer);
+    await _registration;
+    await _resolver.unregisterContentObserver(_observer);
   }
 
   /// Calls [AndroidContentResolver.query].
@@ -199,9 +187,6 @@ class BookDataManager {
 
     NativeCursor? cursor;
     try {
-      await (_registration ??= _registerObserver());
-      if (_disposed) return;
-
       cursor = await _resolver.query(uri: _booksUri);
       if (_disposed) return;
       if (cursor == null) {
