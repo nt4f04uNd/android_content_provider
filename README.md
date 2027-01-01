@@ -1,6 +1,6 @@
 # android_content_provider [![pub package](https://img.shields.io/pub/v/android_content_provider.svg)](https://pub.dev/packages/android_content_provider)
 
-Use Android content providers from Flutter.
+This plugin exposes ContentProvider and related ContentResolver APIs on Android.
 
 * To read or update data from an existing provider, use `AndroidContentResolver`. See the [client example](example/lib/books_page.dart).
 * To share your app's data with other apps, [configure `AndroidContentProvider`](#configuring-androidcontentprovider).
@@ -27,13 +27,17 @@ To fix this, add to your `AndroidManifest.xml` a new [`<queries>`](https://devel
 
 ### Configuring `AndroidContentProvider`
 
-Each provider has its own Dart isolate. By default, it shares the Android main
-thread with your app's UI. Keep synchronous work short to [avoid dropped frames](#threading-and-performance).
+By default, Android runs the provider and your `MainActivity` in the same process.
+Each provider has its own Dart isolate, but its Dart code shares the main thread
+with your UI. Keep synchronous work short to [avoid dropped frames](#threading-and-performance).
 
-1. If the provider and UI run in the same process, use the plugin's
-   `FlutterEngineGroup` in your `MainActivity` to reduce engine startup time and memory use.
+1. Use the plugin's `FlutterEngineGroup` in your `MainActivity` so the UI and provider
+   engines can share resources. This step is optional but strongly recommended
+   to reduce startup time and memory use.
 
-   This step is optional, but is strongly recommended.
+   Skip this step if you use `android:process` in `AndroidManifest.xml` to
+   [run the provider in a separate process](doc/separate_process.md).
+   A `FlutterEngineGroup` cannot be shared across processes.
 
 * Kotlin
 
