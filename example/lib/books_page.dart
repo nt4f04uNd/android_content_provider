@@ -17,9 +17,11 @@ class BooksPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(booksDataStateHolderProvider.select((value) => value));
+    // Two Books pages can overlap during a navigation animation.
+    final pageKey = useMemoized(UniqueKey.new);
+    final state = ref.watch(booksDataStateHolderProvider(pageKey));
     final books = state.books;
-    final bookDataManager = ref.watch(bookDataManagerProvider);
+    final bookDataManager = ref.watch(bookDataManagerProvider(pageKey));
 
     final textEditingController = useTextEditingController();
 
@@ -48,7 +50,7 @@ class BooksPage extends HookConsumerWidget {
                     ),
                     IconButton(
                       icon: const Icon(Icons.refresh),
-                      onPressed: () => ref.invalidate(bookDataManagerProvider),
+                      onPressed: () => ref.invalidate(bookDataManagerProvider(pageKey)),
                     ),
                   ],
                 ),
@@ -109,13 +111,13 @@ class BooksPage extends HookConsumerWidget {
   }
 }
 
-final booksDataStateHolderProvider = StateNotifierProvider.autoDispose<BookDataStateHolder, BooksState>(
-  (ref) => BookDataStateHolder(),
+final booksDataStateHolderProvider = StateNotifierProvider.autoDispose.family<BookDataStateHolder, BooksState, Key>(
+  (ref, _) => BookDataStateHolder(),
 );
 
-final bookDataManagerProvider = Provider.autoDispose(
-  (ref) => BookDataManager(
-    ref.watch(booksDataStateHolderProvider.notifier),
+final bookDataManagerProvider = Provider.autoDispose.family<BookDataManager, Key>(
+  (ref, pageKey) => BookDataManager(
+    ref.watch(booksDataStateHolderProvider(pageKey).notifier),
   ),
 );
 
@@ -152,6 +154,7 @@ class BookDataManager {
   late final _observer = BookContentObserver(this);
   late final Future<void> _registration;
   bool _disposed = false;
+  int _generation = 0;
 
   BookDataManager(this._bookDataStateHolder);
 
@@ -177,22 +180,29 @@ class BookDataManager {
 
   Future<void> dispose() async {
     _disposed = true;
-    _observer.dispose();
-    // The page may close while Android is still registering the observer.
-    await _registration;
-    await _resolver.unregisterContentObserver(_observer);
+    try {
+      // The page may close while Android is still registering the observer.
+      await _registration;
+      await _resolver.unregisterContentObserver(_observer);
+    } finally {
+      // Keep the Dart handler until Android finishes unregistering the observer.
+      _observer.dispose();
+    }
   }
 
   /// Calls [AndroidContentResolver.query].
   /// We are calling anther app to access its functions, in this case, list a collection of books.
   Future<void> query() async {
     if (_disposed) return;
+    // A notification may start another query before this one completes.
+    final generation = ++_generation;
+    bool current() => !_disposed && generation == _generation;
     _bookDataStateHolder.setLoading();
 
     NativeCursor? cursor;
     try {
       cursor = await _resolver.query(uri: _booksUri);
-      if (_disposed) return;
+      if (!current()) return;
       if (cursor == null) {
         _bookDataStateHolder.updateSuccess(false);
         return;
@@ -204,12 +214,12 @@ class BookDataManager {
       final booksData = await batch.commitRange(0, bookCount);
       final books = booksData.map((data) => BookData.fromCursorData(data)).toList();
 
-      if (_disposed) return;
+      if (!current()) return;
       _bookDataStateHolder.updateBooks(books);
       _bookDataStateHolder.updateSuccess(true);
     } on PlatformException catch (error) {
       debugPrint('Could not load books: $error');
-      if (!_disposed) _bookDataStateHolder.updateSuccess(false);
+      if (current()) _bookDataStateHolder.updateSuccess(false);
     } finally {
       await cursor?.close();
     }
