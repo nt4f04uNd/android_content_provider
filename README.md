@@ -44,6 +44,8 @@ class MainActivity : FlutterActivity() {
         return AndroidContentProvider.getFlutterEngineGroup(this)
                 .createAndRunDefaultEngine(this)
     }
+
+    override fun shouldDestroyEngineWithHost() = true
 }
 ```
 
@@ -67,8 +69,18 @@ public class MainActivity extends FlutterActivity {
         return AndroidContentProvider.Companion.getFlutterEngineGroup(this)
                 .createAndRunDefaultEngine(this);
     }
+
+    @Override
+    public boolean shouldDestroyEngineWithHost() {
+        return true;
+    }
 }
 ```
+
+These examples create a new UI engine for every activity. Returning `true` from
+`shouldDestroyEngineWithHost()` lets Flutter destroy that engine with the activity.
+The provider keeps its own engine. If you reuse a UI engine across activities,
+let its owner manage its lifetime instead.
 
 2. Subclass `AndroidContentProvider` in native code, setting the authority and Dart entrypoint name you want to use
 

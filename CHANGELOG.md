@@ -1,5 +1,6 @@
 ### Unreleased
 
+* Fix a Flutter engine leak when the provider example's activity is recreated.
 * Fix cursor and content observer leaks in the examples.
 
 ### 0.6.0
