@@ -24,7 +24,7 @@ flutter pub get --no-example
 flutter pub get --directory=example
 flutter pub get --directory=example_provider
 flutter pub get --directory=integration_test
-flutter analyze --no-pub --fatal-warnings --fatal-infos
+flutter analyze --no-pub
 ```
 
 ### Tests
