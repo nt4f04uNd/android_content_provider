@@ -27,17 +27,17 @@ To fix this, add to your `AndroidManifest.xml` a new [`<queries>`](https://devel
 
 ### Configuring `AndroidContentProvider`
 
-By default, Android runs the provider and your `MainActivity` in the same process.
-Each provider has its own Dart isolate, but its Dart code shares the main thread
-with your UI. Keep synchronous work short to [avoid dropped frames](#threading-and-performance).
+By default, your provider and `MainActivity` run in the same Android process.
+Each provider has its own Dart isolate. Its handlers share the main thread
+with your UI, so keep synchronous work short to [avoid dropped frames](#threading-and-performance).
 
-1. Use the plugin's `FlutterEngineGroup` in your `MainActivity` so the UI and provider
-   engines can share resources. This step is optional but strongly recommended
-   to reduce startup time and memory use.
+1. Use the plugin's `FlutterEngineGroup` in `MainActivity` so the UI and provider
+   engines can share resources. This step is optional, but we strongly recommend
+   it to reduce startup time and memory use.
 
    Skip this step if you use `android:process` in `AndroidManifest.xml` to
    [run the provider in a separate process](doc/separate_process.md).
-   A `FlutterEngineGroup` cannot be shared across processes.
+   Engines in different processes can't share a `FlutterEngineGroup`.
 
 * Kotlin
 
@@ -200,10 +200,11 @@ void exampleContentProviderEntrypoint() {
 
 ### Threading and performance
 
-When calling a local provider from native Android code, use a worker thread.
-`AndroidContentResolver` already runs its native requests on a background queue.
+From native Android code, call a local provider on a worker thread and
+leave the main thread free to handle the request. In Dart,
+`AndroidContentResolver` already runs the native call on a background queue.
 
 * [Troubleshoot slow queries and dropped frames](doc/performance.md).
 * [Diagnose and prevent provider deadlocks](doc/deadlocks.md).
-* [Understand the threading model](doc/threading.md), including which thread waits for the Dart `Future` and why.
-* [Run a provider in a separate process](doc/separate_process.md) (experimental). Check the memory, storage and IPC trade-offs first.
+* [See which thread waits for the Dart `Future` and why](doc/threading.md).
+* [Run a provider in a separate process](doc/separate_process.md) (experimental). Check how this affects memory use, storage and IPC.

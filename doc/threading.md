@@ -4,18 +4,19 @@ When another app queries your [books provider](../example_provider/lib/main.dart
 Android calls `ContentProvider.query()` on a Binder thread. That thread has
 to return a `Cursor`, so it waits for your Dart `Future<CursorData?>` to finish.
 
-Your Dart `query()` runs on the Android main thread, which also handles your
-app's UI by default. While the query awaits a file read, the UI can run.
-While it parses the file on that thread, the UI has to wait.
+By default, your Dart `query()` and your app's UI share the Android main
+thread. The UI can draw frames while the query awaits a file read.
+Parsing the file on that thread can delay the next frame.
 
 For slow queries, see the [performance cookbook](performance.md).
 If a call hangs, [check for a deadlock](deadlocks.md#when-a-worker-is-stuck).
 
 ## Why the provider has its own Flutter engine
 
-Android can start the provider before `MainActivity` exists, so it
-can't rely on the app's UI isolate. The
-[plugin](../android/src/main/kotlin/com/nt4f04und/android_content_provider/AndroidContentProvider.kt)
+Android can start the provider before `MainActivity` exists, so the
+provider can't rely on the app's UI isolate.
+
+The [plugin](../android/src/main/kotlin/com/nt4f04und/android_content_provider/AndroidContentProvider.kt)
 starts a `FlutterEngine` on the main thread in [`onCreate()`](https://developer.android.com/reference/android/content/ContentProvider#onCreate()).
 The Dart entrypoint creates your [`AndroidContentProvider`](../lib/src/android_content_provider.dart),
 which registers a method channel handler. No screen or `runApp()` is needed.
@@ -25,8 +26,8 @@ and `query()` share one in-memory list for the lifetime of the process.
 
 ## Which threads handle a query?
 
-Dart's `query()` runs on the main thread of the provider's process.
-Which thread runs Kotlin's `query()` [depends on the caller](https://developer.android.com/guide/components/processes-and-threads).
+The Dart `query()` runs on the main thread of the provider's process.
+The thread that runs the Kotlin `query()` [depends on the caller](https://developer.android.com/guide/components/processes-and-threads).
 
 * **Another process.** Android dispatches the call to a thread in the
   provider's Binder pool. The client's calling thread waits for the result.
@@ -34,13 +35,12 @@ Which thread runs Kotlin's `query()` [depends on the caller](https://developer.a
   case, the thread calling `ContentResolver.query()` also runs the provider's
   Kotlin code.
 
-Each engine runs its Dart entrypoint in a separate isolate, called the
-root isolate. Since
-[Flutter 3.29](https://docs.flutter.dev/resources/architectural-overview),
+Each engine runs its Dart entrypoint in its own root isolate.
+Starting with [Flutter 3.29](https://docs.flutter.dev/resources/architectural-overview),
 Flutter merges the UI and platform threads by default on Android. In the
 same process, both root isolates take turns on the Android main thread.
 Sharing a [`FlutterEngineGroup`](https://docs.flutter.dev/add-to-app/multiple-flutters)
-saves resources. Using two groups still leaves one main thread.
+saves resources. Separate groups still share the same main thread.
 
 ```text
 Native thread in the provider          Android main thread in the provider
@@ -72,9 +72,9 @@ posts the call to the main thread's event loop. The Binder thread or local
 worker waits on a `ConditionVariable` with no timeout. The callback wakes
 it with a result or an error.
 
-A second request can enter the same provider while the first is suspended at
-`await`. Keep request data in local variables. Use a transaction if a read
-and a subsequent write must happen atomically.
+When one request suspends at `await`, the same provider can start handling
+another. Keep request data in local variables. Use a transaction if a
+read and a subsequent write must happen atomically.
 
 ### What if the client also uses Flutter?
 
@@ -90,18 +90,21 @@ thread waits for that worker, both get stuck. See [how to break the cycle](deadl
 
 ## Why keep the current design?
 
-The current design lets one Dart object handle overlapping requests and
-receive events from Flutter plugins. A long-lived worker could keep that
-object off the UI thread, but it couldn't receive those events directly.
-If only one step is expensive, you can [move that step to `compute`](performance.md#reading-a-book-catalog)
-and keep the provider and its listeners on the root isolate.
+On the root isolate, one provider instance can handle overlapping requests
+and receive events from Flutter plugins. A background isolate can't receive
+those events directly. If only one step is expensive, you can
+[run it with `compute`](performance.md#reading-a-book-catalog) and keep
+the provider and its listeners on the root isolate.
 
 ### Where the provider runs
 
 Suppose one app calls `query()` on the [books provider](../example_provider/lib/main.dart)
-while another calls `insert()`. Two Binder threads can run both methods
-on the same native provider at once. A [Dart isolate](https://dart.dev/language/concurrency)
+while another calls `insert()`. A native provider can run both methods
+at once on two Binder threads. A [Dart isolate](https://dart.dev/language/concurrency)
 runs one callback at a time until it returns or suspends.
+
+Here, each worker is a long-lived Dart background isolate. Both worker
+designs would require changes to the plugin.
 
 | | Native Android | Current plugin | One background isolate | Pool of background isolates | [Separate process](separate_process.md) |
 | --- | --- | --- | --- | --- | --- |
@@ -114,10 +117,9 @@ runs one callback at a time until it returns or suspends.
 | What starts with the provider | No Flutter engine required | Provider engine | Engine and one worker | Engine and several workers | Process, VM and provider engine |
 | Main trade-off | Must protect shared state | Handler and reply encoding can delay frames | Must forward events | Must coordinate separate copies of state | Extra memory and IPC |
 
-Both worker designs would require plugin changes. A pool could run two
-CPU-heavy handlers in parallel, but a book added to worker A's list
-would be missing from worker B's. The workers would need a shared store
-or a single isolate that owns the list.
+A pool could run two CPU-heavy handlers in parallel. But if one worker
+adds a book to its list, the others won't see it. They'd need a shared
+store, such as a database, or a single isolate that owns the list.
 
 With the experimental [separate process option](separate_process.md)
 (`android:process=":content_provider"`), the provider runs in its own Dart VM.
@@ -126,16 +128,15 @@ With the experimental [separate process option](separate_process.md)
 
 ### Can Dart run on the Binder threads like a native provider?
 
-No. The current `AndroidContentProvider` API needs access to a Dart object
-that belongs to one isolate. The experimental
+No. Your `AndroidContentProvider` instance belongs to one isolate. The experimental
 [`NativeCallable.isolateGroupBound`](https://api.dart.dev/dart-ffi/NativeCallable/NativeCallable.isolateGroupBound.html)
-allows native code to call Dart from any thread, but the callback can't
-capture that mutable object. It also needs a synchronous return value,
-whereas `query()` returns a `Future<CursorData?>`.
+lets native code call Dart from any thread, but the callback can't
+capture that mutable instance. The callback must also return a value
+synchronously, whereas `query()` returns a `Future<CursorData?>`.
 
 ### Why leave CPU work to the provider author?
 
-Only the provider author knows which work can run on a copy of the data.
+Only you know which parts of your handler can work on a copy of the data.
 On Android, [`compute`](https://api.flutter.dev/flutter/foundation/compute.html)
 and [`Isolate.run`](https://api.dart.dev/dart-isolate/Isolate/run.html)
 start a new isolate for each call.
@@ -146,13 +147,14 @@ start a new isolate for each call.
 | The plugin's reply encoder (experiment) | The UI can draw frames while the worker encodes a large cursor. | Starting an isolate and sending it the rows can make the caller wait longer. |
 | Every override, automatically (proposal) | Two CPU-heavy calls could run in parallel. | `insert()` would update a copy of the list. The next `query()` would miss the new book. Some objects, such as open file handles, can't be sent at all. |
 
-We tried moving just the encoder to `compute` in a modified release build
-of the books example. With 50,000 rows, the longest gap between Android
-frame callbacks fell from 39 to 27 ms, while query time rose from 58 to
-63 ms. We measured the gap over the first 200 ms of each request. These
-are medians from 16 runs per variant on one Android 14 emulator. For large
-results, try [returning fewer rows](performance.md#when-large-results-are-slow)
-first.
+In a modified release build of the books example, we moved just the
+reply encoder to `compute`. With 50,000 rows, the longest gap between
+Android frame callbacks fell from 39 to 27 ms, while query time rose
+from 58 to 63 ms.
+
+We measured the longest gap in the first 200 ms of each request. The
+figures are medians from 16 runs per variant on one Android 14 emulator.
+For large results, try [returning fewer rows](performance.md#when-large-results-are-slow) first.
 
 ### How requests get to Dart
 
@@ -167,22 +169,24 @@ delivers the request. We considered these alternatives for [issue #20](https://g
 | [JNIgen → worker](#would-jnigen-with-a-background-isolate-work) (request and reply only) | Kotlin can send a request directly to the worker and reuse the existing codec. | The plugin needs JNI bindings and must keep each native request alive until completion. |
 | [`MethodChannel` with `take` and `finish`](#could-a-background-isolate-do-this-without-jnigen) (prototype) | A worker can receive requests directly using Flutter's existing APIs. | Android must queue requests until a worker is ready and match replies to callers. |
 
-The plugin uses the first route in both process configurations.
+Only the first option ships with the plugin. It works the same way
+in a separate process.
 
 ### Could the provider live in a background isolate?
 
-Yes. To overlap requests, a worker would need to accept the next call
-before the first `Future` completes.
+Yes. To handle overlapping requests, the worker would need to accept
+the next call before the first `Future` completes.
 
 A worker can [call a Flutter plugin and receive a reply](https://docs.flutter.dev/perf/isolates#limited-plugin-messages-from-host-platform-to-flutter).
 It can't register a standard handler for messages initiated by Android.
-Our [cancellation signals](../lib/src/cancellation_signal.dart) and
+The plugin's [cancellation signals](../lib/src/cancellation_signal.dart) and
 [content observers](../lib/src/content_observer.dart) both use
 `setMethodCallHandler`. We'd have to forward those messages from the root
 isolate or change how we deliver them. Third-party `EventChannel` listeners
 would still need a root isolate.
 
-A plugin called from the worker may still need the app's main thread.
+Even with direct delivery, the worker can get stuck if it calls a plugin
+that needs the blocked main thread.
 
 ### Would JNIgen avoid the deadlock?
 
@@ -197,21 +201,20 @@ bindings, the calling thread must wait for the Dart `Future` to finish.
 
 ### Would JNIgen with a background isolate work?
 
-Yes, in principle. We'd only need bindings for sending requests and
-returning results. The worker would register a callback, receive the
-encoded query arguments and send the result back with the request ID.
-Rewriting `ContentResolver` and `Cursor` with JNIgen wouldn't change
-which isolate runs `query()`.
+Yes, in principle. We'd need JNIgen bindings only for requests and
+replies. The worker would register a callback, receive the encoded
+arguments and return the result with the request ID. Rewriting
+`ContentResolver` and `Cursor` with JNIgen wouldn't change which isolate
+runs `query()`.
 
-Every synchronous callback on the way to `query()` would need to take that
-route too. For example, if `onCallingPackageChanged()` still uses the current
-channel, the call can get stuck before the worker even sees the query.
+The worker would also need to handle any synchronous callbacks before
+`query()`. If `onCallingPackageChanged()` still uses the current channel,
+the call can get stuck before the worker sees the query.
 
 ### Could a background isolate do this without JNIgen?
 
-Yes. We tried a `MethodChannel` with `BackgroundIsolateBinaryMessenger`.
-In our prototype, the worker asks for the next request so Android can
-send it as a reply.
+Yes. We built a prototype with a `MethodChannel` and `BackgroundIsolateBinaryMessenger`.
+The worker asks for the next request so Android can send it as a reply.
 
 1. The worker calls `take` and awaits the reply. Android saves the pending
    [`MethodChannel.Result`](https://api.flutter.dev/javadoc/io/flutter/plugin/common/MethodChannel.Result.html).
@@ -222,7 +225,8 @@ send it as a reply.
 
 With the app's main thread blocked, the worker and the separate process
 each completed 20 sequential `ContentResolver.call()` requests. The current
-channel in the app process stalled on the first call until the thread was free.
+channel in the app process couldn't finish the first call until the main
+thread was free.
 
 We tested a minimal provider after startup on an Android 14 emulator
 with Flutter 3.29.2. The test didn't cover `query()`, JNIgen or other

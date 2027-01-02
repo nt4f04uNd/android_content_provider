@@ -1,17 +1,17 @@
 # Running a provider in a separate process
 
-**Experimental.** A separate process can [break a deadlock](#can-a-separate-process-break-a-deadlock)
-when you can't change a caller that blocks your app's main thread.
-It can also help if your app drops frames while the provider handles requests.
+**Experimental.** Consider a separate process if your app drops frames
+while the provider handles requests. It can also [break a deadlock](#can-a-separate-process-break-a-deadlock)
+if you can't change a caller that blocks your app's main thread.
 
-If the problem is a slow query, start with the [performance cookbook](performance.md).
-The caller still waits for the result, even across processes.
+The caller still waits for the result, even across processes. If the
+query itself is slow, start with the [performance cookbook](performance.md).
 
 ## What changes for the app?
 
-The provider gets its own Android main thread. It can handle a request
-while the app's main thread is busy. The UI can also draw the next frame
-while the provider encodes a large cursor.
+The provider gets its own Android main thread. It can handle requests
+while the app's main thread is busy, and the UI can draw frames while
+the provider encodes a large cursor.
 
 ### Default setup
 
@@ -30,9 +30,8 @@ Default process
 
 ### With `android:process=":content_provider"`
 
-The same request from your app now crosses Binder. A Binder thread in
-the provider process receives it and posts the call to that process's
-main thread.
+Your app now sends the request through Binder. In the provider process,
+a Binder thread receives the request and posts it to the main thread.
 
 ```text
 Default process                       Private process :content_provider
@@ -44,25 +43,24 @@ Default process                       Private process :content_provider
   ContentResolver  -------- Binder ------> ContentProvider
 ```
 
-Android can start the provider without starting the UI process. Its
-`FlutterEngine` runs the Dart entrypoint without an activity or a second UI.
+Android can start the provider while the UI process is stopped. The
+provider's `FlutterEngine` runs the Dart entrypoint without an activity
+or a second UI.
 
 ## Can a separate process break a deadlock?
 
-Yes, if the cycle depends on the provider sharing the app's main thread
-and the provider can answer without calling back into that thread.
+Yes, if the provider can finish the request on its own main thread
+while the app's main thread is blocked.
 If you control the caller, [fix the wait there first](deadlocks.md#when-a-worker-is-stuck).
 
-For example, a media plugin might hold a lock while it loads album artwork
-from your provider. The app's main thread needs that lock to update a
-notification. In the default setup, the provider needs that same thread to
-run the Dart `openFile()` handler. The plugin can't release the lock until
-it gets the file.
+Suppose a media plugin holds a lock while it loads album artwork from
+your provider. The app's main thread needs the lock to update a notification.
+By default, that same thread has to run the Dart `openFile()` handler
+before the plugin can get the file and release the lock.
 
-In a separate process, the provider can open the file on its own and
-return it to the plugin. The plugin releases the lock and the notification
-can update. If the provider has to ask the blocked app's main thread for
-the file path, the cycle remains.
+In a separate process, the provider can run the handler on its own main
+thread. The plugin gets the file and releases the lock. If the handler
+needs the app's blocked main thread to look up the path, the deadlock remains.
 
 Keep native resolver calls off the app's main thread. A synchronous call
 there still freezes the UI until the provider replies. Slow synchronous
@@ -73,21 +71,23 @@ work inside the provider can also delay other requests.
 Both processes can access the same app files. Each has its own memory,
 Dart VM and Android `Application`.
 
-* **In-memory data.** Each process gets its own native singletons and
+* **In-memory data.** Each process has its own native singletons and
   caches. Dart ports and `IsolateNameServer` can't connect two VMs.
-  Calls from your app now use Binder for interprocess communication (IPC).
-  Use `ContentResolver` methods such as `query()` or `call()` to read data,
-  and `notifyChange()` with a content observer to tell clients to refresh.
+  Calls from your app to the provider now use Binder for interprocess
+  communication (IPC). Read data through `ContentResolver` with `query()`
+  or `call()`. To tell clients to refresh, call `notifyChange()` in the
+  provider and register a content observer in the client.
 * **Storage.** Android
   [`SharedPreferences`](https://developer.android.com/reference/android/content/SharedPreferences)
   doesn't support access from multiple processes. Check which storage
-  backend each plugin uses. If both sides need the same preferences, you
-  can keep all reads and writes in the provider and have the app use the resolver.
-* **App startup.** Check whether running your startup code in both processes
-  would initialize an SDK or schedule the same work twice.
+  backend each plugin uses. If both processes need the same preferences,
+  one option is to keep all reads and writes in the provider. The app
+  can then access the preferences through the resolver.
+* **App startup.** Startup code can run in both processes. Check whether
+  this would initialize an SDK or schedule a job twice.
   The provider's `onCreate()` can run before
   [`Application.onCreate()`](https://developer.android.com/reference/android/app/Application#onCreate()).
-  Its plugins must work without an activity.
+  The provider's plugins must work without an activity.
 
 ## Memory and startup time
 
@@ -95,9 +95,11 @@ Expect higher memory use while both processes are alive. Each has its own
 runtime and heaps, and the two engines can't share a
 [`FlutterEngineGroup`](https://docs.flutter.dev/add-to-app/multiple-flutters).
 
-Opening the UI no longer starts the provider automatically. The first request
-may have to start a process and [initialize Flutter](https://api.flutter.dev/javadoc/io/flutter/embedding/engine/FlutterEngine.html)
-even if the UI is already open. [Android includes startup time](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs#content-provider-not-responding)
+Opening the UI no longer starts the provider automatically. The first
+request may have to wait for the provider process to start and
+[initialize Flutter](https://api.flutter.dev/javadoc/io/flutter/embedding/engine/FlutterEngine.html),
+even if the UI is already open.
+[Android counts that startup time](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs#content-provider-not-responding)
 when deciding whether a remote provider has stopped responding.
 
 ## Try it
@@ -122,9 +124,9 @@ process for other components too. To switch back, remove the attribute from
 ## Verify before shipping
 
 We tested a modified release build of the books example on one Android 14
-emulator. Once the provider was running, large queries from another process
-caused fewer UI stalls. That test didn't cover cold starts, memory use or
-third-party plugins in production.
+emulator. After startup, we sent large queries from another process.
+The app's UI stalled less often with the provider in its own process.
+We didn't test cold starts, memory use or third-party plugins in production.
 
 1. Time the first request after a cold start, then repeat it with the UI
    animating. Try simultaneous requests. Compare query times and UI frame
