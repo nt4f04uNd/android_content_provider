@@ -1,77 +1,56 @@
 # Performance cookbook
 
-Measure **request latency** and **UI frame times** separately. A query can
-spend 100 ms waiting for asynchronous I/O while frames keep rendering. A much
-shorter synchronous loop on the [provider's main thread](threading.md) can
-delay a frame.
+| What you see | Where to start |
+| --- | --- |
+| Another app queries my provider and my UI skips frames. | [Check what runs inside the Dart override](#when-the-provider-app-drops-frames) |
+| My app waits a long time for `query()` to return. | [Find where the time goes](#when-query-takes-too-long) |
+| Only the first request is slow. | [Check provider startup](#when-only-the-first-request-is-slow) |
+| Small queries are fast, but large ones are slow. | [Reduce the cursor payload](#when-large-results-are-slow) |
+| The cursor arrives quickly, but reading its rows is slow. | [Batch reads on the client](#when-reading-the-cursor-is-slow) |
+| I get `Calling synchronous invokeMethod on the UI thread`. | [Move the native call off the UI thread](#calling-from-the-android-main-thread) |
+| A worker hangs in `SynchronousMethodChannel` or the app stops responding. | [Check for a deadlock](#when-a-worker-is-stuck) |
+| I cancelled a query, but it keeps running. | [Handle the cancellation signal](#when-cancelling-a-query-has-no-effect) |
 
-Reproduce the issue in a profile or release build. Time the entire resolver
-call on the client, then the storage operation and row construction inside
-the provider. Compare the first call with repeated calls. Use a small result
-and a large one while the UI is animating. A timer inside the Dart override
-misses the cost of encoding the reply after the override returns.
+## When the provider app drops frames
 
-## Calling the provider throws on the UI thread
+Look for synchronous work in your Dart override. By default, the
+[provider and the UI share a thread](threading.md). While a query awaits
+an asynchronous file read, the UI can keep drawing frames, even if the read
+takes 100 ms. Parsing the file on that thread can delay the next frame.
 
-If the error contains `Calling synchronous invokeMethod on the UI thread`,
-check the **native caller**. A local Android `ContentResolver` call can enter
-the provider on the same thread. Run the whole operation on a worker, including
-reading and closing the cursor. With Kotlin coroutines, use `Dispatchers.IO`.
+### Reading a book catalog
 
-```kotlin
-import android.content.ContentResolver
-import android.net.Uri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+Suppose your [`AndroidContentProvider`](../README.md#configuring-androidcontentprovider)
+has a `File` field named `catalog` containing a JSON array of books.
+The `/titles` query returns one column. If parsing the catalog is expensive,
+move the parser to a worker and build the cursor in `query()`.
 
-suspend fun firstTitle(resolver: ContentResolver, booksUri: Uri): String? =
-    withContext(Dispatchers.IO) {
-        resolver.query(booksUri, arrayOf("title"), null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            cursor.getString(cursor.getColumnIndexOrThrow("title"))
-        }
-    }
+```dart
+@override
+Future<CursorData?> query(
+  String uri,
+  List<String>? projection,
+  String? selection,
+  List<String>? selectionArgs,
+  String? sortOrder,
+) async {
+  if (uri != 'content://$authority/titles') return null;
+
+  final titles = await readTitles(catalog);
+  final cursor = MatrixCursorData(
+    columnNames: const ['title'],
+    notificationUris: [uri],
+  );
+  for (final title in titles) {
+    cursor.addRow([title]);
+  }
+  return cursor;
+}
 ```
 
-Let the calling coroutine suspend. Using `runBlocking` on main to wait for
-the worker can deadlock. Flutter clients can directly `await` the plugin's
-`AndroidContentResolver` methods.
-
-## A background call hangs or the app stops responding
-
-Capture a thread dump during the hang. Inspect the provider's main thread
-alongside threads waiting in `SynchronousMethodChannel.invokeMethod`. A waiting
-thread by itself is normal. Look for a cycle like the one in [issue #20](https://github.com/nt4f04uNd/android_content_provider/issues/20).
-
-```text
-Worker holds a lock and calls openFile()
-    -> provider needs main to deliver the request
-    -> main needs the worker's lock
-```
-
-Copy the inputs under the lock, release it, perform the resolver call, then
-reacquire the lock to publish the result if it is still current. Check for
-indirect calls too, such as loading artwork from a `content://` URI. See
-[Android's guidance on locks and Binder](https://source.android.com/docs/core/architecture/ipc/binder-threading#avoid-deadlocks).
-
-If main is free, check whether a Dart handler is waiting indefinitely for
-I/O or another callback. Enough slow requests can occupy the
-[entire Binder pool](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs#content-provider-not-responding).
-
-## The first query is slow
-
-Keep the provider entrypoint short. Construct the provider immediately so it
-can receive calls. Defer opening databases and loading indexes until needed.
-If several requests can arrive together, have them await the same initialization
-future. A flag set after an `await` allows two requests to start initialization.
-Decide how to retry if that future fails.
-
-## The UI stutters during a query
-
-Use asynchronous file and database APIs. Marking an override `async` or wrapping
-a loop in `Future(() => ...)` still runs that loop on the provider isolate.
-If profiling points to CPU work, move just that step into [`compute`](https://api.flutter.dev/flutter/foundation/compute.html)
-or `Isolate.run`. This example parses a local JSON array of books off main.
+Define these helpers outside the class. `readAsString()` reads the file
+asynchronously. [`compute`](https://api.flutter.dev/flutter/foundation/compute.html)
+passes just the JSON string to another isolate.
 
 ```dart
 import 'dart:convert';
@@ -90,32 +69,69 @@ Future<List<String>> readTitles(File file) async {
 }
 ```
 
-Pass only the data needed by the computation. Keep provider state, channels
-and cancellation listeners in the provider isolate. For small jobs, isolate
-startup and copying inputs may cost more than the computation.
+Marking `query` as `async` or wrapping `jsonDecode` in `Future(() => ...)`
+would still run the parser on the same thread. Use `compute` or `Isolate.run`
+for the expensive part. For a small file, starting an isolate and sending
+the input may cost more than parsing it.
 
-## The database is fast but a large query is slow
+The loop that adds rows and the encoding of the reply still run on the
+provider isolate. If the pauses grow with the number of titles, try
+[returning fewer rows](#when-large-results-are-slow).
 
-The plugin transfers the entire `MatrixCursorData` in one channel reply before
-Android returns the cursor. Moving row construction to a worker still leaves
-reply encoding on the provider isolate.
+## When `query()` takes too long
 
-* Apply filters and the requested projection before building rows. The
-  [books example](../example_provider/lib/main.dart) always returns all three
-  columns. A narrower projection only helps if the provider honors it.
-* If your API supports paging, use a stable sort order and fetch one page
-  from storage. On Android 8.0+, override `queryWithExtras` to handle
-  `AndroidContentResolver.QUERY_ARG_LIMIT` and `QUERY_ARG_OFFSET` explicitly.
-  The [default implementation](../lib/src/android_content_provider.dart)
-  forwards selection and sorting and drops these paging arguments.
-* For large files such as artwork, return a content URI in the cursor and
-  implement `openFile` to serve the file on demand.
+Time the call to `AndroidContentResolver.instance.query(...)` separately
+from the code that reads the returned cursor. If the cursor arrives quickly,
+[look at how you read it](#when-reading-the-cursor-is-slow).
 
-## Reading the cursor takes many channel calls
+If you own the provider, reproduce the delay in a profile or release
+build. Time the storage call and the loop that builds the rows separately.
+Compare the first request with the next one, then repeat with a smaller
+result. The time inside your override excludes work before Dart receives
+the call and the time Flutter spends encoding its return value.
 
-On the client, batch reads with `NativeCursor.batchedGet()`. For the
-[books provider](../example_provider/lib/main.dart), columns 1 and 2 contain
-the title and author. Read both in one call after positioning the cursor.
+If another app owns the provider, request fewer columns or a smaller page
+when its API supports that.
+
+## When only the first request is slow
+
+Time the interval before Dart enters `query()`, then time the first database
+open. If the delay comes before `query()`, check the provider's entrypoint.
+Register the provider right away. If the first query opens the database,
+load only what that query needs. For example, looking up one book by ID
+shouldn't require reading every title into memory.
+
+If two requests arrive together, both can see `initialized == false` and
+start opening the database. Cache the future from the first call and have
+both requests await it. Clear it on failure if a later request should retry.
+
+## When large results are slow
+
+Even if a client reads only the first row, the plugin sends the entire
+`MatrixCursorData` from Dart to Android before returning the cursor.
+
+* Filter rows in storage and honor the requested projection. The
+  [books example](../example_provider/lib/main.dart) always returns all
+  three columns, even if the client asks for one.
+* For paging on Android 8.0+, override `queryWithExtras`. Read
+  `AndroidContentResolver.QUERY_ARG_LIMIT` and `QUERY_ARG_OFFSET`, use a
+  stable sort order and fetch only the requested page. The
+  [default implementation](../lib/src/android_content_provider.dart)
+  forwards selection and sorting but drops the paging arguments.
+* For artwork, consider returning a `content://` URI instead of putting
+  image bytes in every row. Implement `openFile` so clients can open the
+  images they actually display.
+
+If your provider still delays the UI and can work independently of the app,
+consider the [experimental separate process configuration](separate_process.md).
+
+## When reading the cursor is slow
+
+Each `commit()` sends a request from Dart to Android. Group the columns you
+need in one `NativeCursor.batchedGet()`. For example, in the
+[books provider](../example_provider/lib/main.dart), the columns are
+`id`, `title` and `author`. This client reads the title and author together
+and closes the cursor even if reading fails.
 
 ```dart
 import 'package:android_content_provider/android_content_provider.dart';
@@ -133,21 +149,83 @@ Future<List<Object?>?> firstBook(String booksUri) async {
 ```
 
 For multiple rows, see [`commitRange` in the client example](../example/lib/books_page.dart).
-Batching reduces client channel calls. Only the provider can shrink the
-initial reply.
+Batching reduces calls after the client receives the cursor. It can't
+[shrink the provider's initial reply](#when-large-results-are-slow).
 
-## Cancelled requests keep doing work
+## Calling from the Android main thread
 
-Use `queryWithSignal` with a fresh `CancellationSignal` per request. The
-resolver disposes it when the call ends. In the provider, override
-`queryWithSignal` and use `ReceivedCancellationSignal.setCancelListener` to
-cancel the underlying operation, or check `cancelled` between asynchronous
-steps. The default delegates to `query` without the signal. A running
-synchronous loop can delay delivery of cancellation itself.
+If you see `Calling synchronous invokeMethod on the UI thread`, look for a
+native call to `ContentResolver` in the same process as the provider.
+Android can call the provider directly on that thread. The plugin throws
+`IllegalStateException` because [waiting there would deadlock](threading.md#how-a-deadlock-can-happen).
 
-[`Future.timeout`](https://api.dart.dev/dart-async/Future/timeout.html) stops
-the caller waiting. The operation may still complete, so retrying a timed-out
-write can apply it twice.
+In Kotlin, move the query and the code that uses the cursor to a worker.
+With coroutines, let the caller suspend while `Dispatchers.IO` does the work.
 
-If an independent provider still delays the app's UI, evaluate the
-[experimental separate process configuration](separate_process.md).
+```kotlin
+import android.content.ContentResolver
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+suspend fun firstTitle(resolver: ContentResolver, booksUri: Uri): String? =
+    withContext(Dispatchers.IO) {
+        resolver.query(booksUri, arrayOf("title"), null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            cursor.getString(cursor.getColumnIndexOrThrow("title"))
+        }
+    }
+```
+
+Avoid `runBlocking` on the main thread. It can leave the worker waiting
+for the very thread that is waiting for it. In Flutter, you can directly
+`await` the plugin's `AndroidContentResolver` methods. The plugin already
+makes the native call on a background queue.
+
+## When a worker is stuck
+
+Capture a thread dump during the hang. A worker waiting in
+`SynchronousMethodChannel.invokeMethod` is normal while Dart handles a
+request. Find the main thread in the provider process and check what
+it's waiting for.
+
+Look for indirect calls to the provider. In the report linked from
+[issue #20](https://github.com/nt4f04uNd/android_content_provider/issues/20),
+a worker was loading artwork from a `content://` URI.
+
+```text
+Worker holds a lock and calls openFile()
+    -> provider needs main to deliver the request
+    -> main needs the worker's lock
+```
+
+The stack may show `onCallingPackageChanged()` even before `openFile()`.
+The plugin also waits for Dart to handle that callback.
+
+If the main thread is waiting for a lock held by the worker, move the
+resolver call outside the lock. For the artwork example, copy the URI under
+the lock and release it before loading the image. Reacquire the lock and
+check that the track hasn't changed before publishing the result. See
+[Android's guidance on locks and Binder](https://source.android.com/docs/core/architecture/ipc/binder-threading#avoid-deadlocks).
+
+If the main thread is free, check whether the Dart handler is still waiting
+for I/O or a callback. A handler that never completes ties up one native
+thread per request. Enough slow requests from other processes can occupy
+the [entire Binder pool](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs#content-provider-not-responding).
+
+## When cancelling a query has no effect
+
+On the client, pass a fresh `CancellationSignal` to `queryWithSignal` for
+each request. Call `cancel()` when you no longer need the result. The
+resolver disposes the signal when the call ends.
+
+In the provider, the default `queryWithSignal` calls `query` without passing
+the signal. Override `queryWithSignal` to register a listener with
+`ReceivedCancellationSignal.setCancelListener` that stops the underlying
+operation, or check `cancelled` between asynchronous steps. If you handle
+`queryWithExtras` yourself, pass the signal along or handle it there.
+A long synchronous loop can delay delivery of the signal.
+
+[`Future.timeout`](https://api.dart.dev/dart-async/Future/timeout.html) only
+limits how long the caller waits. A timed-out write can still succeed, so
+retrying it can apply the change twice.

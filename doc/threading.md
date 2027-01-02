@@ -1,35 +1,53 @@
 # How a provider request runs
 
-Android's `ContentProvider.query()` is synchronous. Your Dart override returns
-a `Future<CursorData?>`. The plugin **blocks the native thread that entered
-the provider** until Dart replies. The provider's main thread must stay free
-to handle messages.
+When another app queries your [books provider](../example_provider/lib/main.dart),
+Android calls `ContentProvider.query()` on a Binder thread. That thread has
+to return a `Cursor`, so it waits for your Dart `Future<CursorData?>` to finish.
 
-If you're investigating a stall, start with the [performance cookbook](performance.md).
+Your Dart `query()` runs on the Android main thread, which also handles your
+app's UI by default. While the query awaits a file read, the UI can run.
+While it parses the file on that thread, the UI has to wait.
 
-## Startup
+If you're debugging a slow or stuck request, see the [performance cookbook](performance.md).
 
-Android calls [`onCreate()`](https://developer.android.com/reference/android/content/ContentProvider#onCreate())
-on the main thread of the process hosting the provider. This can happen before
-any activity exists. The [Android implementation](../android/src/main/kotlin/com/nt4f04und/android_content_provider/AndroidContentProvider.kt)
-starts a dedicated, headless `FlutterEngine` from a `FlutterEngineGroup` for
-each provider. Its root isolate runs the configured Dart entrypoint. Constructing
-the [Dart provider](../lib/src/android_content_provider.dart) registers the
-method channel handler. No screen or `runApp()` is required.
+## Why the provider has its own Flutter engine
 
-The engine and provider instance serve subsequent requests for the lifetime
-of the process. Sharing the [engine group](https://docs.flutter.dev/add-to-app/multiple-flutters)
-with the UI saves resources. Each engine still has its own root isolate and
-Dart state.
+Android can start your provider before it creates `MainActivity`. The
+provider has to work even if there's no UI isolate to handle the query.
 
-## One query, from Android to Dart and back
+When Android calls [`onCreate()`](https://developer.android.com/reference/android/content/ContentProvider#onCreate())
+on the main thread, the [plugin](../android/src/main/kotlin/com/nt4f04und/android_content_provider/AndroidContentProvider.kt)
+starts a `FlutterEngine` for the provider. The configured Dart entrypoint
+creates your [`AndroidContentProvider`](../lib/src/android_content_provider.dart),
+whose constructor registers a method channel handler. The engine doesn't
+need a screen or a call to `runApp()`.
 
-[Android](https://developer.android.com/guide/components/processes-and-threads)
-can dispatch requests from other processes concurrently on Binder pool threads.
-A call from the same process can enter the provider on the caller's own thread.
-In a native provider each of these threads could query a database directly.
-Here they all send requests to the same Dart isolate. The diagram follows one
-request with Flutter's merged UI and platform threads.
+The same Dart object handles subsequent requests. The books provider can
+add a book to its in-memory list in `insert()` and find it in the next
+`query()`. The list lasts until the process exits.
+
+## Which threads handle a query?
+
+Each engine runs its entrypoint in its own Dart isolate, called the root
+isolate. The UI and provider have separate Dart state. Since
+[Flutter 3.29](https://docs.flutter.dev/resources/architectural-overview),
+Flutter merges the UI and platform threads by default on Android. In the
+same process, both root isolates take turns on the Android main thread.
+Sharing a [`FlutterEngineGroup`](https://docs.flutter.dev/add-to-app/multiple-flutters)
+saves resources. Using two groups still leaves one main thread.
+
+The left side of the diagram shows the thread that runs the Kotlin
+`query()`. Which thread that is [depends on the caller](https://developer.android.com/guide/components/processes-and-threads).
+
+* **Another process.** The client's calling thread waits for the result.
+  Android delivers the request to a thread from the provider's Binder pool,
+  a set of threads that handle calls from other processes.
+* **The same process.** Android can call the provider directly. If you run
+  `ContentResolver.query()` on a worker thread, that worker runs the provider's
+  Kotlin code too.
+
+On the right is the main thread of the process hosting the provider.
+Its event loop, the Android main looper, delivers the channel message to Dart.
 
 ```text
 Native thread in the provider          Android main thread in the provider
@@ -51,50 +69,102 @@ build the Android cursor
 return to caller
 ```
 
+Android needs a synchronous result, but `MethodChannel.invokeMethod()`
+delivers its reply through a callback. [Flutter requires the call to start
+on the main thread](https://docs.flutter.dev/platform-integration/platform-channels#channels-and-platform-threading).
+That requirement predates the thread merge.
+
 [`SynchronousMethodChannel`](../android/src/main/kotlin/com/nt4f04und/android_content_provider/SynchronousMethodChannel.kt)
-posts the call because [Flutter requires Android to invoke channels on the main thread](https://docs.flutter.dev/platform-integration/platform-channels#channels-and-platform-threading).
-The native thread waits for a result or an error, with no built-in timeout.
-Entering this bridge on the provider's main thread throws `IllegalStateException`.
-Blocking that thread would prevent it from delivering its own request.
+posts the call to the main looper. The Binder thread or local worker waits
+on a `ConditionVariable` with no timeout. The callback wakes that thread
+with a result or an error. On success, the thread builds the Android cursor
+and returns it.
 
-The same wait applies to `insert()`, `getType()`, `openFile()` and
-`onCallingPackageChanged()` when Android invokes it. Memory notifications
-such as `onTrimMemory()` are posted without waiting for a reply.
+Several Binder threads can wait at once. If one Dart invocation suspends at
+`await`, a second request can enter the same provider before the first one
+finishes. Keep request data in local variables. Use a transaction if a read
+and a subsequent write must happen atomically.
 
-## What can run concurrently?
+### What if the client also uses Flutter?
 
-* **Provider and UI.** [Flutter has merged the UI and platform threads](https://docs.flutter.dev/resources/architectural-overview)
-  by default on Android since 3.29. In one process,
-  synchronous Dart work in either root isolate takes time on the same main
-  thread. This includes encoding large replies. Using a different engine group
-  still leaves both on that thread. The channel already needed the main thread
-  for dispatch before the merge.
-* **Two requests.** One provider isolate executes one piece of Dart code at a
-  time. While a query awaits I/O, another query or insert can run on the same
-  provider object. Keep request data local and use transactions for updates
-  that must be atomic. Each outstanding synchronous request still occupies its
-  native thread.
-* **Dart calling Android.** The [resolver](../android/src/main/kotlin/com/nt4f04und/android_content_provider/AndroidContentResolver.kt)
-  handles Dart requests on a non-serial Android background task queue.
-  A Flutter client can `await AndroidContentResolver.instance.query(...)`.
-  The queue controls Android handlers for incoming Dart calls. Calls in the
-  opposite direction still follow the diagram above.
+When you `await AndroidContentResolver.instance.query(...)`, the plugin's
+[Android resolver](../android/src/main/kotlin/com/nt4f04und/android_content_provider/AndroidContentResolver.kt)
+calls `ContentResolver.query()` on a background task queue. This lets the
+client's UI keep running while the worker waits. The queue handles calls from
+Dart to Android. The provider still needs its main thread to call Dart.
 
-## Why this is the default
+## How a deadlock can happen
 
-One long-lived root isolate lets a provider keep state between calls and
-receive platform messages, including cancellation callbacks. It can use
-plugins that work without an attached activity. The trade-off is that every
-request depends on the main thread, even when the Dart handler is fast.
+A local call from the main thread would put the same thread on both sides
+of the diagram. It would wait for a message that only it could deliver.
+The plugin detects this and throws `IllegalStateException` before it waits.
+[Move the native call to a worker](performance.md#calling-from-the-android-main-thread).
 
-We considered these alternatives for [issue #20](https://github.com/nt4f04uNd/android_content_provider/issues/20).
+A worker can also end up waiting forever. Suppose it holds a lock while
+loading artwork from a `content://` URI. The provider needs the main thread
+to process `openFile()`, but the main thread is waiting for that lock.
+Neither thread can proceed. The plugin can't detect this cycle.
+See [how to read the thread dump](performance.md#when-a-worker-is-stuck).
 
-| Alternative | Benefit | Why it isn't the default |
-| --- | --- | --- |
-| Run every override in [`compute`](https://api.flutter.dev/flutter/foundation/compute.html) or `Isolate.run` | Parallel CPU work | Each call starts an isolate. Capturing the provider can copy mutable state or fail on unsendable objects. An `insert()` on a copy would leave the original unchanged. |
-| Keep a [background isolate](https://docs.flutter.dev/perf/isolates#limited-plugin-messages-from-host-platform-to-flutter) alive | Run computation off main and keep state in the worker | Forwarding from the root isolate still needs main. The standard background messenger cannot receive unsolicited platform messages, so cancellation callbacks and event streams would need a different path. |
-| Replace the channel with [JNIgen](https://pub.dev/documentation/jnigen/latest/topics/Threading-topic.html) or an FFI bridge | Bypass `MethodChannel` dispatch | A cross-thread JNIgen callback that returns a value waits for its registering isolate. Registering it on the root isolate retains the main-thread dependency. Android still needs a synchronous result. |
-| [Separate process](separate_process.md) | Give the provider its own main thread | Requires a second runtime and interprocess communication. Storage and other plugins must support this configuration. |
+## Why keep the current design?
 
-Even a direct bridge to a worker can end up waiting for main if a plugin
-called by the worker posts its own work or its reply there.
+With a root isolate, the provider can keep state between calls and receive
+callbacks from Android through Flutter's standard channels. This also works
+for plugins that send events without an activity. The cost is that even a
+trivial query has to wait for the main thread.
+
+For [issue #20](https://github.com/nt4f04uNd/android_content_provider/issues/20)
+we looked at both the cost of running a query and the risk of deadlock.
+A worker can keep the UI responsive during a long computation. It can only
+break the deadlock above if Android can reach it while the UI thread is
+blocked.
+
+The comparison assumes the provider is already running. You can try the
+separate process option today. The other alternatives would require changes
+to the plugin.
+
+| How Android reaches Dart | Where the handler runs | Can it start while the app's UI thread is blocked? | Main limitation |
+| --- | --- | --- | --- |
+| Current method channel | Provider root isolate on the UI thread | No | Synchronous work can delay frames. |
+| Method channel, then `compute` for every override | A new isolate per call | No | Mutations to a copy of the provider are lost. |
+| Method channel, then forward to one persistent worker | Background isolate | No | The root isolate still has to forward each request. |
+| JNIgen callback registered on the root isolate | Provider root isolate on the UI thread | No | The Java caller still waits for the root isolate. |
+| Native bridge directly to a persistent worker | Background isolate | Yes | Android callbacks need a new delivery mechanism. |
+| [Method channel in a separate process](separate_process.md) | Provider root isolate on its own process's main thread | Yes | A second VM adds memory cost and separates app state. |
+
+### Why leave CPU work to the provider author?
+
+On Android, [`compute`](https://api.flutter.dev/flutter/foundation/compute.html)
+and `Isolate.run` are useful for a task like parsing a file. Automatically
+running an entire override this way could copy the books list into another
+isolate. An `insert()` would then update the copy. Some objects, such as
+open file handles, can't cross isolates at all.
+
+### Would JNIgen avoid the deadlock?
+
+[JNIgen](https://pub.dev/documentation/jnigen/latest/topics/Threading-topic.html)
+can bypass `MethodChannel`. A callback still runs on the Dart isolate where
+it was registered. If a Binder thread calls a callback registered on the
+root isolate and needs its return value, it still waits for the main thread.
+An FFI bridge would also have to wait for an asynchronous Dart override to
+finish before returning the cursor to Android.
+
+### Could the provider live in a background isolate?
+
+A persistent worker could own the books list. To answer queries while the
+UI thread is blocked, it would need a direct route to Android for both
+requests and replies. Forwarding requests from the root isolate would
+still depend on the UI thread.
+
+A [background isolate](https://docs.flutter.dev/perf/isolates#limited-plugin-messages-from-host-platform-to-flutter)
+can send a platform message and receive its reply. It can't use Flutter's
+standard background messenger to receive events initiated by Android.
+Cancellation and event streams would need their own route. A plugin called
+by the worker could also post work back to the main thread.
+
+### Why keep a separate process optional?
+
+A separate process keeps Flutter's normal callback support and gives the
+provider its own main thread. It also starts another Dart VM and changes
+how the app and provider share data. Check the [storage and IPC requirements](separate_process.md)
+before enabling this experimental configuration.

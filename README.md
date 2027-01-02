@@ -203,6 +203,6 @@ void exampleContentProviderEntrypoint() {
 When calling a local provider from native Android code, use a worker thread.
 `AndroidContentResolver` already runs its native requests on a background queue.
 
-* [Threading model](doc/threading.md) explains how Android waits for a Dart `Future` and why the plugin uses this design.
-* [Performance cookbook](doc/performance.md) covers slow queries, dropped frames and deadlocks.
-* [Running a provider in a separate process](doc/separate_process.md) is experimental. Check the memory, storage and IPC trade-offs first.
+* [Troubleshoot slow queries, dropped frames and deadlocks](doc/performance.md).
+* [Understand the threading model](doc/threading.md), including which thread waits for the Dart `Future` and why.
+* [Run a provider in a separate process](doc/separate_process.md) (experimental). Check the memory, storage and IPC trade-offs first.
