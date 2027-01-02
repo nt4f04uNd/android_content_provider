@@ -2,6 +2,7 @@
 
 * Fix a Flutter engine leak when the provider example's activity is recreated.
 * Fix cursor and content observer leaks in the examples.
+* Document provider threading and how to troubleshoot deadlocks, slow queries and dropped frames.
 
 ### 0.6.0
 * Updates the minimum supported SDK version to Flutter 3.44/Dart 3.12.

@@ -2,6 +2,9 @@
 
 This plugin exposes ContentProvider and related ContentResolver APIs on Android.
 
+* To read or update data from an existing provider, use `AndroidContentResolver`. See the [client example](example/lib/books_page.dart).
+* To share your app's data with other apps, [configure `AndroidContentProvider`](#configuring-androidcontentprovider).
+
 ### Android 11 package visibility
 
 Android 11 introduced a security mechanism that is called a [package visibility](https://developer.android.com/training/package-visibility).
@@ -24,12 +27,17 @@ To fix this, add to your `AndroidManifest.xml` a new [`<queries>`](https://devel
 
 ### Configuring `AndroidContentProvider`
 
-You may ignore these steps if you only want to use `AndroidContentResolver`.
+By default, your provider and `MainActivity` run in the same Android process.
+Each provider has its own Dart isolate. Its handlers share the main thread
+with your UI, so keep synchronous work short to [avoid dropped frames](#threading-and-performance).
 
-1. Use the `FlutterEngineGroup`, provided by the plugin, in your `MainActivity`
-   to improve performance and reduce memory footprint from engine creation.
+1. Use the plugin's `FlutterEngineGroup` in `MainActivity` so the UI and provider
+   engines can share resources. This step is optional, but we strongly recommend
+   it to reduce startup time and memory use.
 
-   This step is optional, but is strongly recommended.
+   Skip this step if you use `android:process` in `AndroidManifest.xml` to
+   [run the provider in a separate process](doc/separate_process.md).
+   Engines in different processes can't share a `FlutterEngineGroup`.
 
 * Kotlin
 
@@ -201,3 +209,14 @@ void exampleContentProviderEntrypoint() {
   MyAndroidContentProvider('com.example.myapp.MyAndroidContentProvider');
 }
 ```
+
+### Threading and performance
+
+From native Android code, call a local provider on a worker thread and
+leave the main thread free to handle the request. In Dart,
+`AndroidContentResolver` already runs the native call on a background queue.
+
+* [Troubleshoot slow queries and dropped frames](doc/performance.md).
+* [Diagnose and prevent provider deadlocks](doc/deadlocks.md).
+* [See which thread waits for the Dart `Future` and why](doc/threading.md).
+* [Run a provider in a separate process](doc/separate_process.md) (experimental). Check how this affects memory use, storage and IPC.
