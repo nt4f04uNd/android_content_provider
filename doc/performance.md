@@ -115,7 +115,7 @@ if you want the next request to retry.
 
 ## When large results are slow
 
-**Return only the requested columns and split large results into pages.**
+**Return only the rows and columns the client needs.**
 
 Even if a client reads only the first row, the plugin sends the entire
 `MatrixCursorData` from Dart to Android before returning the cursor.
@@ -123,30 +123,16 @@ Even if a client reads only the first row, the plugin sends the entire
 * Filter rows and select the requested columns when you fetch the data.
   The [books example](../example_provider/lib/main.dart) always returns
   all three columns, even if the client asks for one.
-* For paging on Android 8.0+, override `queryWithExtras`. Read
-  `AndroidContentResolver.QUERY_ARG_LIMIT` and `QUERY_ARG_OFFSET`, use a
-  stable sort order and fetch only the requested page. The
-  [default implementation](../lib/src/android_content_provider.dart)
-  forwards selection and sorting but drops the paging arguments.
-
-  Android [requires the total row count](https://developer.android.com/reference/android/content/ContentResolver#EXTRA_TOTAL_COUNT)
-  in the cursor extras for every page. The plugin doesn't add it for you.
-  Count all matching rows before applying the limit and offset. If
-  `totalCount` is unknown, the example below sends `-1`.
-
-  ```dart
-  cursor.extras = {
-    ...?cursor.extras,
-    AndroidContentResolver.EXTRA_TOTAL_COUNT: totalCount ?? -1,
-  };
-  ```
-
 * For artwork, consider returning a `content://` URI instead of putting
   image bytes in every row. Implement `openFile` so clients can open the
   images they actually display.
 
 If your provider still delays the UI and can work independently of the app,
 consider [running it in a separate process](separate_process.md) (experimental).
+
+### Paging
+
+TBD. See [#49](https://github.com/nt4f04uNd/android_content_provider/issues/49) for the client and provider example.
 
 ## When reading the cursor is slow
 
