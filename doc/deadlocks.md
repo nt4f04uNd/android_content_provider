@@ -8,7 +8,9 @@
 | A worker hangs in `SynchronousMethodChannel.invokeMethod` | [Check what the main thread is waiting for](#when-a-worker-is-stuck) |
 | `Calling synchronous invokeMethod on the UI thread` | [Move the native call to a worker](#calling-from-the-android-main-thread) |
 
-## When a worker is stuck
+<a name="when-a-worker-is-stuck"></a>
+
+## A worker hangs in `SynchronousMethodChannel.invokeMethod`
 
 **Find `main` in a thread dump of the provider's process.** A worker
 waiting for Dart is normal. If `main` waits for the same worker, neither
@@ -61,7 +63,9 @@ If you can't change the caller, check whether
 can keep a worker waiting. Enough concurrent requests from other apps
 can occupy the [entire Binder pool](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs#content-provider-not-responding).
 
-## Calling from the Android main thread
+<a name="calling-from-the-android-main-thread"></a>
+
+## `Calling synchronous invokeMethod on the UI thread`
 
 **Move the native call to a worker.** The plugin throws `IllegalStateException`
 when a local call would make the main thread wait for itself.
