@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+      - 'releases/**'
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  analyze:
+    name: Flutter analysis
+    runs-on: ubuntu-latest
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - &setup_flutter
+        id: flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter_version || env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve plugin and app dependencies
+        run: dart tool/pub_get.dart
+
+      - name: Analyze the repository
+        run: flutter analyze --no-pub
+
+  unit_tests:
+    name: Dart unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup_flutter
+
+      - name: Resolve plugin dependencies
+        run: flutter pub get --no-example
+
+      - name: Run Dart unit tests
+        run: flutter test --no-pub --reporter expanded test
+
+  build_example:
+    name: ${{ matrix.app }} APK (${{ matrix.flutter_version || 'default' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: example
+            flutter_version: '3.44.0'
+            gradle_version: '8.7'
+            agp_version: '8.6.0'
+            kotlin_version: '2.0.0'
+            new_dsl: false
+            built_in_kotlin: false
+          - app: example
+          - app: example_provider
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - *checkout
+      - *setup_flutter
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          key: gradle-${{ matrix.app }}-${{ steps.flutter.outputs.VERSION }}
+          path: /home/runner/.gradle
+
+      - name: Configure minimum Android build versions
+        if: matrix.gradle_version != ''
+        env:
+          GRADLE_VERSION: ${{ matrix.gradle_version }}
+          AGP_VERSION: ${{ matrix.agp_version }}
+          KOTLIN_VERSION: ${{ matrix.kotlin_version }}
+          NEW_DSL: ${{ matrix.new_dsl }}
+          BUILT_IN_KOTLIN: ${{ matrix.built_in_kotlin }}
+        shell: bash
+        run: |
+          sed -i "s/gradle-[0-9.]*-all.zip/gradle-${GRADLE_VERSION}-all.zip/" android/gradle/wrapper/gradle-wrapper.properties
+          sed -i "s#id(\"com.android.application\") version \"[^\"]*\"#id(\"com.android.application\") version \"${AGP_VERSION}\"#" android/settings.gradle.kts
+          sed -i "s#id(\"org.jetbrains.kotlin.android\") version \"[^\"]*\"#id(\"org.jetbrains.kotlin.android\") version \"${KOTLIN_VERSION}\"#" android/settings.gradle.kts
+          sed -i "s/^android\.newDsl=.*/android.newDsl=${NEW_DSL}/" android/gradle.properties
+          sed -i "s/^android\.builtInKotlin=.*/android.builtInKotlin=${BUILT_IN_KOTLIN}/" android/gradle.properties
+
+      - name: Build profile APK
+        shell: bash
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          flutter build apk --profile

@@ -29,7 +29,7 @@ Errors, warnings and info-level diagnostics all fail the CI check.
 ### Example APKs
 
 Run `flutter build apk --profile` from `example/` for the resolver app or
-`example_provider/` for the provider app. The [CI build matrix](.github/workflows/build_example.yml)
+`example_provider/` for the provider app. The [CI build matrix](.github/workflows/ci.yml)
 also checks the resolver with the minimum supported Flutter, Gradle, Android Gradle Plugin and Kotlin versions.
 
 ### Tests
