@@ -1,0 +1,33 @@
+name: Flutter checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+      - 'releases/**'
+
+permissions:
+  contents: read
+
+jobs:
+  unit_tests:
+    name: Dart unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Resolve plugin dependencies
+        run: flutter pub get --no-example
+
+      - name: Run Dart unit tests
+        run: flutter test --no-pub --reporter expanded test

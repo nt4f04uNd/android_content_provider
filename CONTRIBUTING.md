@@ -16,11 +16,18 @@
 
 ### Tests
 
+Run the same Dart unit tests as CI from the repository root. No emulator is required.
+
+```sh
+flutter pub get --no-example
+flutter test --no-pub --reporter expanded test
+```
+
 1. **Manual Testing**  
    Due to [temporary limitations with automated testing (#17)](https://github.com/nt4f04uNd/android_content_provider/issues/17), all contributors must:
    - Launch the app in  `integration_test/` with `flutter run`
    - Verify existing tests pass
 
 2. **Test Maintenance**  
-   - Add new tests in `integration_test/` folder
+   - Add Dart unit tests in `test/` and device tests in `integration_test/`
    - Update relevant existing tests when changing features
