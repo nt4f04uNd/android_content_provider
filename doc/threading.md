@@ -8,7 +8,8 @@ Your Dart `query()` runs on the Android main thread, which also handles your
 app's UI by default. While the query awaits a file read, the UI can run.
 While it parses the file on that thread, the UI has to wait.
 
-If you're debugging a slow or stuck request, see the [performance cookbook](performance.md).
+For slow queries, see the [performance cookbook](performance.md).
+If a call hangs, [check for a deadlock](deadlocks.md#when-a-worker-is-stuck).
 
 ## Why the provider has its own Flutter engine
 
@@ -95,16 +96,10 @@ Dart to Android. The provider still needs its main thread to call Dart.
 
 ## How a deadlock can happen
 
-A local call from the main thread would put the same thread on both sides
-of the diagram. It would wait for a message that only it could deliver.
-The plugin detects this and throws `IllegalStateException` before it waits.
-[Move the native call to a worker](performance.md#calling-from-the-android-main-thread).
-
-A worker can also end up waiting forever. Suppose it holds a lock while
-loading artwork from a `content://` URI. The provider needs the main thread
-to process `openFile()`, but the main thread is waiting for that lock.
-Neither thread can proceed. The plugin can't detect this cycle.
-See [how to read the thread dump](performance.md#when-a-worker-is-stuck).
+Never block the provider's main thread waiting for a request to that
+provider. Even if a worker makes the call, it needs the main thread to
+deliver the request to Dart. If each waits for the other, neither can
+proceed. See [how to diagnose and prevent deadlocks](deadlocks.md).
 
 ## Why keep the current design?
 

@@ -7,8 +7,8 @@
 | Only the first request is slow. | [Check provider startup](#when-only-the-first-request-is-slow) |
 | Small queries are fast, but large ones are slow. | [Reduce the cursor payload](#when-large-results-are-slow) |
 | The cursor arrives quickly, but reading its rows is slow. | [Batch reads on the client](#when-reading-the-cursor-is-slow) |
-| I get `Calling synchronous invokeMethod on the UI thread`. | [Move the native call off the UI thread](#calling-from-the-android-main-thread) |
-| A worker hangs in `SynchronousMethodChannel` or the app stops responding. | [Check for a deadlock](#when-a-worker-is-stuck) |
+| I get `Calling synchronous invokeMethod on the UI thread`. | [Move the native call off the UI thread](deadlocks.md#calling-from-the-android-main-thread) |
+| A worker hangs in `SynchronousMethodChannel` or the app stops responding. | [Check for a deadlock](deadlocks.md#when-a-worker-is-stuck) |
 | I cancelled a query, but it keeps running. | [Handle the cancellation signal](#when-cancelling-a-query-has-no-effect) |
 
 ## When the provider app drops frames
@@ -151,67 +151,6 @@ Future<List<Object?>?> firstBook(String booksUri) async {
 For multiple rows, see [`commitRange` in the client example](../example/lib/books_page.dart).
 Batching reduces calls after the client receives the cursor. It can't
 [shrink the provider's initial reply](#when-large-results-are-slow).
-
-## Calling from the Android main thread
-
-If you see `Calling synchronous invokeMethod on the UI thread`, look for a
-native call to `ContentResolver` in the same process as the provider.
-Android can call the provider directly on that thread. The plugin throws
-`IllegalStateException` because [waiting there would deadlock](threading.md#how-a-deadlock-can-happen).
-
-In Kotlin, move the query and the code that uses the cursor to a worker.
-With coroutines, let the caller suspend while `Dispatchers.IO` does the work.
-
-```kotlin
-import android.content.ContentResolver
-import android.net.Uri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-suspend fun firstTitle(resolver: ContentResolver, booksUri: Uri): String? =
-    withContext(Dispatchers.IO) {
-        resolver.query(booksUri, arrayOf("title"), null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            cursor.getString(cursor.getColumnIndexOrThrow("title"))
-        }
-    }
-```
-
-Avoid `runBlocking` on the main thread. It can leave the worker waiting
-for the very thread that is waiting for it. In Flutter, you can directly
-`await` the plugin's `AndroidContentResolver` methods. The plugin already
-makes the native call on a background queue.
-
-## When a worker is stuck
-
-Capture a thread dump during the hang. A worker waiting in
-`SynchronousMethodChannel.invokeMethod` is normal while Dart handles a
-request. Find the main thread in the provider process and check what
-it's waiting for.
-
-Look for indirect calls to the provider. In the report linked from
-[issue #20](https://github.com/nt4f04uNd/android_content_provider/issues/20),
-a worker was loading artwork from a `content://` URI.
-
-```text
-Worker holds a lock and calls openFile()
-    -> provider needs main to deliver the request
-    -> main needs the worker's lock
-```
-
-The stack may show `onCallingPackageChanged()` even before `openFile()`.
-The plugin also waits for Dart to handle that callback.
-
-If the main thread is waiting for a lock held by the worker, move the
-resolver call outside the lock. For the artwork example, copy the URI under
-the lock and release it before loading the image. Reacquire the lock and
-check that the track hasn't changed before publishing the result. See
-[Android's guidance on locks and Binder](https://source.android.com/docs/core/architecture/ipc/binder-threading#avoid-deadlocks).
-
-If the main thread is free, check whether the Dart handler is still waiting
-for I/O or a callback. A handler that never completes ties up one native
-thread per request. Enough slow requests from other processes can occupy
-the [entire Binder pool](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs#content-provider-not-responding).
 
 ## When cancelling a query has no effect
 
