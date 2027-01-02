@@ -83,6 +83,13 @@ Dart VM and Android `Application`.
   backend each plugin uses. If both processes need the same preferences,
   one option is to keep all reads and writes in the provider. The app
   can then access the preferences through the resolver.
+* **Private settings.** A private process can still host an exported
+  provider. For app-only settings, set [`android:exported="false"`](https://developer.android.com/guide/topics/manifest/provider-element#exported)
+  and avoid granting other apps access to those URIs. If you export the
+  provider, check the caller's permissions for each operation. For
+  [`call()`](https://developer.android.com/reference/android/content/ContentProvider#call(java.lang.String,%20java.lang.String,%20java.lang.String,%20android.os.Bundle)),
+  Android checks access to the provider but can't enforce read or write
+  permissions for the requested operation.
 * **App startup.** Startup code can run in both processes. Check whether
   this would initialize an SDK or schedule a job twice.
   The provider's `onCreate()` can run before
@@ -105,8 +112,8 @@ when deciding whether a remote provider has stopped responding.
 ## Try it
 
 Add [`android:process`](https://developer.android.com/guide/topics/manifest/provider-element#proc)
-to your existing `<provider>` in `AndroidManifest.xml`. Keep your authority,
-export settings, permissions and Dart entrypoint unchanged.
+to your existing `<provider>` in `AndroidManifest.xml`. Moving the provider
+leaves its authority, export settings, permissions and Dart entrypoint unchanged.
 
 ```diff
  <provider

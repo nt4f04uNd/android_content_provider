@@ -128,6 +128,19 @@ Even if a client reads only the first row, the plugin sends the entire
   stable sort order and fetch only the requested page. The
   [default implementation](../lib/src/android_content_provider.dart)
   forwards selection and sorting but drops the paging arguments.
+
+  Android [requires the total row count](https://developer.android.com/reference/android/content/ContentResolver#EXTRA_TOTAL_COUNT)
+  in the cursor extras for every page. The plugin doesn't add it for you.
+  Count all matching rows before applying the limit and offset. If
+  `totalCount` is unknown, the example below sends `-1`.
+
+  ```dart
+  cursor.extras = {
+    ...?cursor.extras,
+    AndroidContentResolver.EXTRA_TOTAL_COUNT: totalCount ?? -1,
+  };
+  ```
+
 * For artwork, consider returning a `content://` URI instead of putting
   image bytes in every row. Implement `openFile` so clients can open the
   images they actually display.
@@ -171,6 +184,10 @@ the initial reply](#when-large-results-are-slow), return fewer rows or columns.
 On the client, pass a fresh `CancellationSignal` to `queryWithSignal` for
 each request. Call `cancel()` when you no longer need the result. The
 resolver disposes the signal when the call ends.
+
+**Await the query even after cancelling it.** The provider can still
+return a cursor. If it does, [close it in a `finally` block](#when-reading-the-cursor-is-slow)
+even if you never read a row.
 
 The provider's default `queryWithSignal` calls `query` without passing
 the signal. Override `queryWithSignal` and choose how to stop the work.
