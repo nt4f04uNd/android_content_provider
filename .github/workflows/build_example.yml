@@ -11,6 +11,7 @@ jobs:
   build_example:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - flutter_version: 3.44.0
@@ -20,6 +21,10 @@ jobs:
             new_dsl: false
             built_in_kotlin: false
           - flutter_version: 3.50.1
+          - app: example_provider
+            flutter_version: 3.50.1
+    env:
+      EXAMPLE_DIR: ${{ matrix.app || 'example' }}
     steps:
       - name: 📚 Git Checkout
         uses: actions/checkout@v4
@@ -34,7 +39,7 @@ jobs:
       - name: 💾 Cache Gradle
         uses: actions/cache@v4
         with:
-          key: gradle-${{ matrix.flutter_version }}
+          key: gradle-${{ env.EXAMPLE_DIR }}-${{ matrix.flutter_version }}
           path: /home/runner/.gradle
 
       - name: Configure minimum Android build versions
@@ -59,9 +64,9 @@ jobs:
           sed -i "s/^android\.newDsl=.*/android.newDsl=${NEW_DSL}/" example/android/gradle.properties
           sed -i "s/^android\.builtInKotlin=.*/android.builtInKotlin=${BUILT_IN_KOTLIN}/" example/android/gradle.properties
 
-      - name: 🔨 Build Example Apk
+      - name: 🔨 Build ${{ env.EXAMPLE_DIR }} APK
+        working-directory: ${{ env.EXAMPLE_DIR }}
         shell: bash
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          cd example
           flutter build apk --profile
