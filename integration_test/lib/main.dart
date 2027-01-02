@@ -125,11 +125,7 @@ typedef OnChangeUrisCallback =
     );
 
 class TestContentObserver extends ContentObserver {
-  TestContentObserver({
-    OnChangeCallback? onChange,
-    OnChangeUrisCallback? onChangeUris,
-  }) : _onChange = onChange,
-       _onChangeUris = onChangeUris;
+  TestContentObserver({this._onChange, this._onChangeUris});
 
   final OnChangeCallback? _onChange;
   final OnChangeUrisCallback? _onChangeUris;

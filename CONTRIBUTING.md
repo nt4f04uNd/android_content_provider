@@ -14,6 +14,19 @@
 2. **Wait for Approval**  
    A maintainer will triage your issue and confirm if it should be implemented.
 
+### Static analysis
+
+Run these commands from the repository root to analyze the plugin and all three apps.
+Errors, warnings and info-level diagnostics all fail the CI check.
+
+```sh
+flutter pub get --no-example
+flutter pub get --directory=example
+flutter pub get --directory=example_provider
+flutter pub get --directory=integration_test
+flutter analyze --no-pub --fatal-warnings --fatal-infos
+```
+
 ### Tests
 
 Run the same Dart unit tests as CI from the repository root. No emulator is required.
