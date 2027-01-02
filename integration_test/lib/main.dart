@@ -217,6 +217,59 @@ Future<void> main() async {
   });
 
   group("AndroidContentResolver", () {
+    // A closed cursor stops callbacks even when the native registry still retains the observer.
+    Future<bool?> isRegistered(ContentObserver observer) =>
+        const MethodChannel('integration_test/observers').invokeMethod<bool>('isRegistered', observer.id);
+
+    test("Closing cursors releases their observers on every cycle", () async {
+      for (var i = 0; i < 3; i++) {
+        final observer = TestContentObserver();
+        addTearDown(observer.dispose);
+        final cursor = (await AndroidContentResolver.instance.query(uri: nullableCursorTest))!;
+        await cursor.registerContentObserver(observer);
+        expect(await isRegistered(observer), isTrue);
+        await cursor.close();
+        expect(await isRegistered(observer), isFalse);
+      }
+    });
+
+    test("Closing a cursor releases only its own observer registrations", () async {
+      const resolver = AndroidContentResolver.instance;
+      final observer = TestContentObserver();
+      addTearDown(observer.dispose);
+      final first = (await resolver.query(uri: nullableCursorTest))!;
+      addTearDown(first.close);
+      final second = (await resolver.query(uri: nullableCursorTest))!;
+      addTearDown(second.close);
+
+      await first.registerContentObserver(observer);
+      await second.unregisterContentObserver(observer);
+      expect(await isRegistered(observer), isTrue);
+
+      await second.registerContentObserver(observer);
+      await first.close();
+      expect(await isRegistered(observer), isTrue);
+      await second.unregisterContentObserver(observer);
+      expect(await isRegistered(observer), isFalse);
+    });
+
+    test("One resolver unregistration removes subscriptions to multiple URIs", () async {
+      const resolver = AndroidContentResolver.instance;
+      final observer = TestContentObserver();
+      addTearDown(observer.dispose);
+      await expectLater(resolver.registerContentObserver(uri: 'uri', observer: observer), throwsSecurityException);
+      expect(await isRegistered(observer), isFalse);
+
+      await resolver.registerContentObserver(uri: '$providerUri/a', observer: observer);
+      await resolver.registerContentObserver(uri: '$providerUri/b', observer: observer);
+      final cursor = (await resolver.query(uri: nullableCursorTest))!;
+      await cursor.registerContentObserver(observer);
+      await cursor.close();
+      expect(await isRegistered(observer), isTrue);
+      await resolver.unregisterContentObserver(observer);
+      expect(await isRegistered(observer), isFalse);
+    });
+
     test("getTypeInfo", () async {
       final result = await AndroidContentResolver.instance.getTypeInfo(
         mimeType: 'image/png',

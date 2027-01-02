@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.util.Size
 import androidx.core.graphics.drawable.toBitmap
+import com.nt4f04und.android_content_provider.Registrable.Owner
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -24,12 +25,18 @@ internal class AndroidContentResolver(
             messenger.makeBackgroundTaskQueue(
                 BinaryMessenger.TaskQueueOptions().setIsSerial(false)))
 
+    private val observers = RegistrableContentObserver.registry(messenger)
+    private var destroyed = false
+
     init {
         methodChannel.setMethodCallHandler(this)
     }
 
+    @Synchronized
     fun destroy() {
+        destroyed = true
         methodChannel.setMethodCallHandler(null)
+        observers.unregisterAll(Owner.Resolver) { contentResolver.unregisterContentObserver(it.observer) }
     }
 
     private val contentResolver: ContentResolver
@@ -142,8 +149,7 @@ internal class AndroidContentResolver(
                 }
                 "notifyChange" -> {
                     val observerId = args!!["observer"] as String?
-                    var registrableObserver: RegistrableContentObserver? = null
-                    observerId?.let { registrableObserver = RegistrableContentObserver.get(messenger, it) }
+                    val registrableObserver = observerId?.let { observers[it] }
                     val flags = args["flags"] as Int?
                     if (flags != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         contentResolver.notifyChange(
@@ -161,8 +167,7 @@ internal class AndroidContentResolver(
                 "notifyChangeWithList" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val observerId = args!!["observer"] as String?
-                        var registrableObserver: RegistrableContentObserver? = null
-                        observerId?.let { registrableObserver = RegistrableContentObserver.get(messenger, it) }
+                        val registrableObserver = observerId?.let { observers[it] }
                         contentResolver.notifyChange(
                                 getUris(args["uris"])!!,
                                 registrableObserver?.observer,
@@ -236,11 +241,15 @@ internal class AndroidContentResolver(
                 }
                 "registerContentObserver" -> {
                     val observerId = args!!["observer"] as String
-                    val registrableObserver = RegistrableContentObserver.register(messenger, observerId)
-                    contentResolver.registerContentObserver(
-                            getUri(args["uri"]),
-                            args["notifyForDescendants"] as Boolean,
-                            registrableObserver.observer)
+                    synchronized(this) {
+                        check(!destroyed) { "Content resolver is detached" }
+                        observers.register(observerId, Owner.Resolver) {
+                            contentResolver.registerContentObserver(
+                                    getUri(args["uri"]),
+                                    args["notifyForDescendants"] as Boolean,
+                                    it.observer)
+                        }
+                    }
                     result.success(null)
                 }
                 "uncanonicalize" -> {
@@ -252,9 +261,10 @@ internal class AndroidContentResolver(
                 }
                 "unregisterContentObserver" -> {
                     val observerId = args!!["observer"] as String
-                    val observer = RegistrableContentObserver.unregister(messenger, observerId)
-                    observer?.observer?.let {
-                        contentResolver.unregisterContentObserver(it)
+                    synchronized(this) {
+                        observers.unregister(observerId, Owner.Resolver) {
+                            contentResolver.unregisterContentObserver(it.observer)
+                        }
                     }
                     result.success(null)
                 }

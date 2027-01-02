@@ -33,7 +33,6 @@ class TrackingMapFactory(private val messenger: BinaryMessenger) {
                                 else "")
             }
         }
-        untrackedMapPool.clear()
         factories.remove(messenger)
     }
 
@@ -51,7 +50,6 @@ class TrackingMapFactory(private val messenger: BinaryMessenger) {
     }
 
     private val mapPool = ConcurrentHashMap<String, ConcurrentHashMap<Any?, Any?>>()
-    private val untrackedMapPool = ConcurrentHashMap<String, ConcurrentHashMap<Any?, Any?>>()
 
     /**
      * Obtains a typed map for the given ID from the the map pool,
@@ -67,23 +65,6 @@ class TrackingMapFactory(private val messenger: BinaryMessenger) {
         map = ConcurrentHashMap<K, V>()
         @Suppress("UNCHECKED_CAST")
         mapPool[id] = map as ConcurrentHashMap<Any?, Any?>
-        return map
-    }
-
-    /**
-     * Obtains an untracked typed map for the given ID from the the map pool,
-     * or creates one, if necessary, and puts it into the map pool.
-     */
-    @Synchronized
-    fun <K, V> getUntrackedMap(id: String): ConcurrentHashMap<K, V> {
-        @Suppress("UNCHECKED_CAST")
-        var map: ConcurrentHashMap<K, V>? = untrackedMapPool[id] as ConcurrentHashMap<K, V>?
-        if (map != null) {
-            return map
-        }
-        map = ConcurrentHashMap<K, V>()
-        @Suppress("UNCHECKED_CAST")
-        untrackedMapPool[id] = map as ConcurrentHashMap<Any?, Any?>
         return map
     }
 }
