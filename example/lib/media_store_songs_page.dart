@@ -114,7 +114,7 @@ class MediaStoreSongsManager {
         'Slow and fast songs are same: $same $songTitles $slowSongTitles',
       );
     } finally {
-      cursor?.close();
+      await cursor?.close();
     }
   }
 }

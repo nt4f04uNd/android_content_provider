@@ -17,18 +17,18 @@ class BooksPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(booksDataStateHolderProvider.select((value) => value));
+    // Two Books pages can overlap during a navigation animation.
+    final pageKey = useMemoized(UniqueKey.new);
+    final state = ref.watch(booksDataStateHolderProvider(pageKey));
     final books = state.books;
-    final bookDataManager = ref.watch(bookDataManagerProvider);
+    final bookDataManager = ref.watch(bookDataManagerProvider(pageKey));
 
     final textEditingController = useTextEditingController();
 
     useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((timestamp) {
-        bookDataManager.query();
-      });
-      return null;
-    }, const []);
+      bookDataManager.init();
+      return bookDataManager.dispose;
+    }, [bookDataManager]);
 
     return Scaffold(
       appBar: AppBar(
@@ -50,7 +50,7 @@ class BooksPage extends HookConsumerWidget {
                     ),
                     IconButton(
                       icon: const Icon(Icons.refresh),
-                      onPressed: bookDataManager.query,
+                      onPressed: () => ref.invalidate(bookDataManagerProvider(pageKey)),
                     ),
                   ],
                 ),
@@ -111,13 +111,13 @@ class BooksPage extends HookConsumerWidget {
   }
 }
 
-final booksDataStateHolderProvider = StateNotifierProvider<BookDataStateHolder, BooksState>(
-  (ref) => BookDataStateHolder(),
+final booksDataStateHolderProvider = StateNotifierProvider.autoDispose.family<BookDataStateHolder, BooksState, Key>(
+  (ref, _) => BookDataStateHolder(),
 );
 
-final bookDataManagerProvider = Provider(
-  (ref) => BookDataManager(
-    ref.watch(booksDataStateHolderProvider.notifier),
+final bookDataManagerProvider = Provider.autoDispose.family<BookDataManager, Key>(
+  (ref, pageKey) => BookDataManager(
+    ref.watch(booksDataStateHolderProvider(pageKey).notifier),
   ),
 );
 
@@ -150,6 +150,11 @@ class BookDataStateHolder extends StateNotifier<BooksState> {
 
 class BookDataManager {
   final BookDataStateHolder _bookDataStateHolder;
+  final _resolver = AndroidContentResolver.instance;
+  late final _observer = BookContentObserver(this);
+  late final Future<void> _registration;
+  bool _disposed = false;
+  int _generation = 0;
 
   BookDataManager(this._bookDataStateHolder);
 
@@ -157,35 +162,73 @@ class BookDataManager {
   static const _baseUri = 'content://com.nt4f04und.android_content_provider_example.MyAndroidContentProvider';
   static const _booksUri = '$_baseUri/books';
 
+  Future<void> init() async {
+    // Register observer to re-request data when the owning app sends notifications
+    // that the underlying data changed.
+    _registration = _resolver
+        .registerContentObserver(
+          uri: _booksUri,
+          notifyForDescendants: true, // Deletions notify individual book URIs.
+          observer: _observer,
+        )
+        .onError<PlatformException>((error, _) {
+          debugPrint('Could not observe books: $error');
+        });
+    await _registration;
+    await query();
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    try {
+      // The page may close while Android is still registering the observer.
+      await _registration;
+      await _resolver.unregisterContentObserver(_observer);
+    } finally {
+      // Keep the Dart handler until Android finishes unregistering the observer.
+      _observer.dispose();
+    }
+  }
+
   /// Calls [AndroidContentResolver.query].
   /// We are calling anther app to access its functions, in this case, list a collection of books.
   Future<void> query() async {
+    if (_disposed) return;
+    // A notification may start another query before this one completes.
+    final generation = ++_generation;
+    bool current() => !_disposed && generation == _generation;
     _bookDataStateHolder.setLoading();
 
-    final cursor = await AndroidContentResolver.instance.query(uri: _booksUri);
-    if (cursor == null) {
-      _bookDataStateHolder.updateSuccess(false);
-      return;
+    NativeCursor? cursor;
+    try {
+      cursor = await _resolver.query(uri: _booksUri);
+      if (!current()) return;
+      if (cursor == null) {
+        _bookDataStateHolder.updateSuccess(false);
+        return;
+      }
+
+      // Fetch the data
+      final batch = BookData.createBatch(cursor);
+      final bookCount = (await cursor.batchedGet().getCount().commit()).first as int;
+      final booksData = await batch.commitRange(0, bookCount);
+      final books = booksData.map((data) => BookData.fromCursorData(data)).toList();
+
+      if (!current()) return;
+      _bookDataStateHolder.updateBooks(books);
+      _bookDataStateHolder.updateSuccess(true);
+    } on PlatformException catch (error) {
+      debugPrint('Could not load books: $error');
+      if (current()) _bookDataStateHolder.updateSuccess(false);
+    } finally {
+      await cursor?.close();
     }
-
-    // Register observer to re-request data when the owning app sends notifications
-    // that the underlying data changed.
-    await cursor.registerContentObserver(BookContentObserver(this));
-
-    // Fetch the data
-    final batch = BookData.createBatch(cursor);
-    final bookCount = (await cursor.batchedGet().getCount().commit()).first as int;
-    final booksData = await batch.commitRange(0, bookCount);
-    final books = booksData.map((data) => BookData.fromCursorData(data)).toList();
-
-    _bookDataStateHolder.updateBooks(books);
-    _bookDataStateHolder.updateSuccess(true);
   }
 
   /// Calls [AndroidContentResolver.delete].
   /// We are calling anther app to access its functions, in this case, delete a book.
   Future<void> insert(int id) async {
-    await AndroidContentResolver.instance.insert(
+    await _resolver.insert(
       uri: _booksUri,
       values: BookData(
         id: id,
@@ -198,7 +241,7 @@ class BookDataManager {
   /// Calls [AndroidContentResolver.delete].
   /// We are calling anther app to access its functions, in this case, delete a book.
   Future<void> delete(int id) async {
-    await AndroidContentResolver.instance.delete(uri: '$_booksUri/$id');
+    await _resolver.delete(uri: '$_booksUri/$id');
   }
 }
 

@@ -11,7 +11,7 @@ part of '../android_content_provider.dart';
 /// try {
 ///   // do something with cursor
 /// } finally {
-///   cursor?.close();
+///   await cursor?.close();
 /// }
 /// ```
 ///
