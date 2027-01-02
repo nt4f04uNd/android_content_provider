@@ -1,17 +1,38 @@
 # Running a provider in a separate process
 
-**Experimental.** A separate process gives the provider its own main thread.
-Consider it if queries cause your app to drop frames and the provider can
-answer them without calling back into the UI.
+**Experimental.** A separate process can [break a deadlock](#can-a-separate-process-break-a-deadlock)
+when you can't change a caller that blocks your app's main thread.
+It can also help if your app drops frames while the provider handles requests.
 
 If the problem is a slow query, start with the [performance cookbook](performance.md).
 The caller still waits for the result, even across processes.
 
 ## What changes for the app?
 
-The UI can draw the next frame while the provider encodes a large cursor.
-By default, the [provider's Dart code](threading.md) shares a thread with
-your UI, so the UI has to wait for encoding to finish.
+The provider gets its own Android main thread. It can handle a request
+while the app's main thread is busy. The UI can also draw the next frame
+while the provider encodes a large cursor.
+
+### Default setup
+
+The UI and the [provider](threading.md) already have separate Flutter
+engines. Their root isolates take turns on one Android main thread.
+
+```text
+Default process
+  Android main thread shared by both root isolates
+  Dart VM
+    FlutterEngine for the UI          Headless FlutterEngine for the provider
+      App root isolate                  Provider root isolate
+
+  ContentResolver ---- local call ---> ContentProvider
+```
+
+### With `android:process=":content_provider"`
+
+The same request from your app now crosses Binder. A Binder thread in
+the provider process receives it and posts the call to that process's
+main thread.
 
 ```text
 Default process                       Private process :content_provider
@@ -23,15 +44,29 @@ Default process                       Private process :content_provider
   ContentResolver  -------- Binder ------> ContentProvider
 ```
 
-The provider already has its own `FlutterEngine`. In a separate process
-it also has its own Dart VM and Binder thread pool. Android can start the
-provider without starting the UI process. The provider's engine runs its
-Dart entrypoint without an activity or a second UI.
+Android can start the provider without starting the UI process. Its
+`FlutterEngine` runs the Dart entrypoint without an activity or a second UI.
+
+## Can a separate process break a deadlock?
+
+Yes, if the cycle depends on the provider sharing the app's main thread
+and the provider can answer without calling back into that thread.
+If you control the caller, [fix the wait there first](deadlocks.md#when-a-worker-is-stuck).
+
+For example, a media plugin might hold a lock while it loads album artwork
+from your provider. The app's main thread needs that lock to update a
+notification. In the default setup, the provider needs that same thread to
+run the Dart `openFile()` handler. The plugin can't release the lock until
+it gets the file.
+
+In a separate process, the provider can open the file on its own and
+return it to the plugin. The plugin releases the lock and the notification
+can update. If the provider has to ask the blocked app's main thread for
+the file path, the cycle remains.
 
 Keep native resolver calls off the app's main thread. A synchronous call
-there still freezes the UI until the provider replies. If the provider
-needs a callback from that blocked thread, the two processes can deadlock.
-Slow synchronous work inside the provider can also delay other requests.
+there still freezes the UI until the provider replies. Slow synchronous
+work inside the provider can also delay other requests.
 
 ## What does the provider share with the app?
 

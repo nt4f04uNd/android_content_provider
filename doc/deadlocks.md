@@ -46,6 +46,9 @@ Capture a thread dump during the hang. A worker waiting in
 request. Find the `main` thread in the provider's process and check what
 it's waiting for.
 
+If a third-party plugin blocks the main thread and you can't change its
+code, check whether [a separate process could break the cycle](separate_process.md#can-a-separate-process-break-a-deadlock).
+
 ### The main thread waits for the worker
 
 Suppose the main thread starts a worker to query a local provider, then
