@@ -26,6 +26,12 @@ Run these commands from the repository root using the Dart SDK bundled with Flut
 The script uses `.fvm/flutter_sdk` when present and otherwise finds Flutter on `PATH`.
 Errors, warnings and info-level diagnostics all fail the CI check.
 
+### Example APKs
+
+Run `flutter build apk --profile` from `example/` for the resolver app or
+`example_provider/` for the provider app. The [CI build matrix](.github/workflows/ci.yml)
+also checks the resolver with the minimum supported Flutter, Gradle, Android Gradle Plugin and Kotlin versions.
+
 ### Tests
 
 Run the same Dart unit tests as CI from the repository root. No emulator is required.
