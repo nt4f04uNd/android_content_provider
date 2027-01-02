@@ -14,6 +14,18 @@
 2. **Wait for Approval**  
    A maintainer will triage your issue and confirm if it should be implemented.
 
+### Dependencies and static analysis
+
+Run these commands from the repository root using the Dart SDK bundled with Flutter.
+
+| Task | Flutter on `PATH` | FVM |
+| --- | --- | --- |
+| Install dependencies for the plugin, both examples and the integration app | `dart tool/pub_get.dart` | `fvm dart tool/pub_get.dart` |
+| Analyze all four packages | `flutter analyze --no-pub` | `fvm flutter analyze --no-pub` |
+
+The script uses `.fvm/flutter_sdk` when present and otherwise finds Flutter on `PATH`.
+Errors, warnings and info-level diagnostics all fail the CI check.
+
 ### Tests
 
 Run the same Dart unit tests as CI from the repository root. No emulator is required.
