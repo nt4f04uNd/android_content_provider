@@ -30,11 +30,7 @@ jobs:
           cache: true
 
       - name: Resolve plugin and app dependencies
-        run: |
-          flutter pub get --no-example
-          flutter pub get --directory=example
-          flutter pub get --directory=example_provider
-          flutter pub get --directory=integration_test
+        run: dart tool/pub_get.dart
 
       - name: Analyze the repository
         run: flutter analyze --no-pub
