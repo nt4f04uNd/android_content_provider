@@ -3,6 +3,7 @@ package com.nt4f04und.android_content_provider
 import android.content.ContentResolver
 import android.database.Cursor
 import android.os.Build
+import com.nt4f04und.android_content_provider.Registrable.Owner
 import io.flutter.plugin.common.BinaryMessenger
 import java.lang.Exception
 import java.lang.IllegalArgumentException
@@ -24,10 +25,17 @@ class InteroperableCursor(
                 codec = AndroidContentProviderPlugin.pluginMethodCodec)) {
 
     private val methodChannel get() = channel?.channel
+    private val observers get() = RegistrableContentObserver.registry(messenger)
 
+    @Synchronized
     override fun destroy() {
-        super.destroy()
-        cursor.close()
+        if (channel == null) return
+        try {
+            cursor.close()
+        } finally {
+            observers.unregisterAll(Owner.Cursor(id))
+            super.destroy()
+        }
     }
 
     init {
@@ -60,15 +68,21 @@ class InteroperableCursor(
                     }
                     "registerContentObserver" -> {
                         val observerId = args!!["observer"] as String
-                        val registrableObserver = RegistrableContentObserver.register(messenger, observerId)
-                        cursor.registerContentObserver(registrableObserver.observer)
+                        synchronized(this) {
+                            check(channel != null) { "Cursor is closed" }
+                            observers.register(observerId, Owner.Cursor(id)) {
+                                cursor.registerContentObserver(it.observer)
+                            }
+                        }
                         result.success(null)
                     }
                     "unregisterContentObserver" -> {
                         val observerId = args!!["observer"] as String
-                        val registrableObserver = RegistrableContentObserver.unregister(messenger, observerId)
-                        registrableObserver?.observer.let {
-                            cursor.unregisterContentObserver(it)
+                        synchronized(this) {
+                            check(channel != null) { "Cursor is closed" }
+                            observers.unregister(observerId, Owner.Cursor(id)) {
+                                cursor.unregisterContentObserver(it.observer)
+                            }
                         }
                         result.success(null)
                     }

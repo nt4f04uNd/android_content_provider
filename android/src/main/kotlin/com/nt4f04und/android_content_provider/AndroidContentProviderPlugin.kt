@@ -24,11 +24,13 @@ class AndroidContentProviderPlugin : FlutterPlugin {
     private var resolver: AndroidContentResolver? = null
 
     override fun onAttachedToEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
-        resolver = AndroidContentResolver(binding.applicationContext, binding.binaryMessenger)
         trackingMapFactory = TrackingMapFactory(binding.binaryMessenger)
+        resolver = AndroidContentResolver(binding.applicationContext, binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
+        resolver?.destroy()
+        resolver = null
         trackingMapFactory?.let {
             it.destroy(mapOf(
                     TrackingMapKeys.BACKGROUND_TASK_QUEUES.value to { map -> map.clear() },
@@ -45,21 +47,10 @@ class AndroidContentProviderPlugin : FlutterPlugin {
                             interoperable.destroy()
                         }
                     },
-                    TrackingMapKeys.CONTENT_OBSERVER.value to { map ->
-                        @Suppress("UNCHECKED_CAST")
-                        for (interoperable in (map as ConcurrentHashMap<String, Interoperable<*>>).values) {
-                            val registrableContentObserver = interoperable as RegistrableContentObserver
-                            RegistrableContentObserver.unregister(binding.binaryMessenger, registrableContentObserver.id)
-                            val observer = registrableContentObserver.observer
-                            binding.applicationContext.contentResolver.unregisterContentObserver(observer)
-                        }
-                    },
+                    // The resolver and cursors each release their own observer registrations.
+                    TrackingMapKeys.CONTENT_OBSERVER.value to null,
             ))
             trackingMapFactory = null
-        }
-        resolver?.let {
-            it.destroy()
-            resolver = null
         }
     }
 }

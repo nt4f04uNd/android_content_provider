@@ -20,30 +20,15 @@ class RegistrableContentObserver private constructor(
                 id = id,
                 codec = AndroidContentProviderPlugin.pluginMethodCodec)) {
 
-    companion object : RegistrableCompanion<RegistrableContentObserver> {
-        private fun getRegistry(messenger: BinaryMessenger): Registry<RegistrableContentObserver> {
-            return Registry(
-                    messenger,
-                    AndroidContentProviderPlugin.TrackingMapKeys.CONTENT_OBSERVER.value)
-        }
+    companion object {
+        fun registry(messenger: BinaryMessenger) = Registry(
+                messenger, AndroidContentProviderPlugin.TrackingMapKeys.CONTENT_OBSERVER.value
+        ) { id -> RegistrableContentObserver(messenger, id) }
 
-        override fun get(messenger: BinaryMessenger, id: String): RegistrableContentObserver? {
-            return getRegistry(messenger)[id]
-        }
-
-        @Synchronized
-        override fun register(messenger: BinaryMessenger, id: String): RegistrableContentObserver {
-            return getRegistry(messenger).register(id) { RegistrableContentObserver(messenger, id) }
-        }
-
-        @Synchronized
-        override fun unregister(messenger: BinaryMessenger, id: String): RegistrableContentObserver? {
-            return getRegistry(messenger).unregister(id)
-        }
+        fun get(messenger: BinaryMessenger, id: String) = registry(messenger)[id]
     }
 
     val observer: Observer = Observer(this)
-    override val registry get() = getRegistry(messenger)
     private val methodChannel get() = channel?.channel
 
     class Observer(

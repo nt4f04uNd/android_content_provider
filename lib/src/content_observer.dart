@@ -81,7 +81,11 @@ abstract class ContentObserver extends Interoperable {
     }
   }
 
-  /// Disposes the content observer, so it no longer receives updates.
+  /// Removes this observer's Dart message handler.
+  ///
+  /// Wait for all registrations to end before calling this method. Unregister
+  /// the observer from [AndroidContentResolver] if needed. For each [NativeCursor],
+  /// either close the cursor or unregister the observer.
   @mustCallSuper
   void dispose() {
     _methodChannel.setMethodCallHandler(null);

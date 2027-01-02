@@ -68,7 +68,11 @@ class NativeCursor extends Interoperable {
 
   bool _closed = false;
 
-  /// Closes the cursor, releasing all of its resources and making it completely invalid
+  /// Closes the cursor, releasing all of its resources and making it completely invalid.
+  ///
+  /// This also unregisters observers from this cursor. Registrations on other
+  /// cursors or [AndroidContentResolver] remain active.
+  ///
   /// https://developer.android.com/reference/android/database/Cursor#close()
   Future<void> close() async {
     if (!_closed) {

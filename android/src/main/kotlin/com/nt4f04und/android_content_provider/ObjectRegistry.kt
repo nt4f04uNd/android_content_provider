@@ -7,7 +7,6 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodCodec
 import java.lang.IllegalArgumentException
-import java.lang.IllegalStateException
 
 /**
  * Creates a class that can have a Dart counterpart.
@@ -142,100 +141,68 @@ abstract class Interoperable<T : Interoperable.InteroperableChannel>(
     }
 }
 
-/**
- * An [Interoperable] that can be registered within a [registry].
- *
- * See [Registry] for documentation on a lifecycle of a [Registrable].
- *
- * The companion object of a subclass should implement the [RegistrableCompanion] interface.
- *
- * Use this class when you have to keep object instances between method calls,
- * from Dart.
- * Example - [RegistrableContentObserver].
- *
- * Otherwise use [Interoperable].
- */
+/** An [Interoperable] shared by the cursors and resolver that registered it. */
 abstract class Registrable<T : Interoperable.InteroperableChannel>(
         messenger: BinaryMessenger,
         id: String,
         trackingId: String,
         channel: T?
 ) : Interoperable<T>(messenger, id, trackingId, channel) {
-    protected abstract val registry: Registry<out Registrable<T>>
+    sealed interface Owner {
+        data object Resolver : Owner
+        data class Cursor(val id: String) : Owner
+    }
 
-    /**
-     * Releases the object resources. Closes channels by default.
-     * Called when registrable reaches 0 registrations in [Registry].
-     */
+    private val owners = mutableSetOf<Owner>()
+
     override fun destroy() {
+        check(owners.isEmpty()) { "Cannot destroy a registered object" }
         super.destroy()
-        if (registry[id] != null) {
-            throw IllegalStateException("`destroy` was called while the object was still registered.")
-        }
-    }
-
-    /** An interface to be implemented by a companion of a [Registrable] subclass. */
-    interface RegistrableCompanion<T : Registrable<out InteroperableChannel>> {
-        /** Should return an object from [Registrable.registry] */
-        fun get(messenger: BinaryMessenger, id: String): T?
-
-        /** Should call [Registry.register] */
-        fun register(messenger: BinaryMessenger, id: String): T
-
-        /** Should call [Registry.unregister] */
-        fun unregister(messenger: BinaryMessenger, id: String): T?
     }
 
     /**
-     * Thread-safe registry for [Registrable] classes of the given [T] type.
-     *
-     * When [register] is first called with some ID, the object is created from
-     * the given factory and saved. On consecutive calls the registry will
-     * save the amount of registrations on this instance.
-     *
-     * When [unregister] is called the registration amount is reduced by 1.
-     * When this amount reaches 0, the [Registrable.destroy] is called, and
-     * the instance is removed from the registry.
+     * Each ID maps to one object until its last owner unregisters or closes.
+     * Owners serialize their own registration and teardown. The shared map protects changes
+     * across owners, without holding its lock during calls to Android.
      */
     class Registry<T : Registrable<out InteroperableChannel>>(
             messenger: BinaryMessenger,
-            registryId: String) {
-        private val registrationCountMap = TrackingMapFactory.get(messenger).getUntrackedMap<String, Int>(registryId)
-        private val registryMap = TrackingMapFactory.get(messenger).getMap<String, T>(registryId)
+            registryId: String,
+            private val create: (String) -> T) {
+        // Interoperable adds itself to this map on construction and removes itself on destroy.
+        private val entries = TrackingMapFactory.get(messenger).getMap<String, T>(registryId)
 
-        /** Registers an object and returns it. */
-        fun register(id: String, factory: () -> T): T {
-            synchronized(registryMap) {
-                var entry = registryMap[id]
-                if (entry == null) {
-                    entry = factory()
-                    registryMap[id] = entry
-                    registrationCountMap[id] = 0
-                }
-                registrationCountMap[id] = registrationCountMap[id]!! + 1
-                return entry
+        operator fun get(id: String): T? = synchronized(entries) { entries[id] }
+
+        fun register(id: String, owner: Owner, onRegister: (T) -> Unit) {
+            val entry: T
+            val added: Boolean
+            synchronized(entries) {
+                entry = entries[id] ?: create(id)
+                added = entry.owners.add(owner)
+            }
+            try {
+                // A resolver can register multiple URIs but unregisters them all at once.
+                onRegister(entry)
+            } catch (e: Exception) {
+                if (added) unregister(id, owner)
+                throw e
             }
         }
 
-        /** Unregisters an object and returns it. */
-        fun unregister(id: String): T? {
-            synchronized(registryMap) {
-                val entry = registryMap[id]
-                entry?.let {
-                    if (registrationCountMap[id] == 1) {
-                        registrationCountMap.remove(id)
-                        registryMap.remove(id)?.destroy()
-                    } else {
-                        registrationCountMap[id] = registrationCountMap[id]!! - 1
-                    }
-                }
-                return entry
+        fun unregister(id: String, owner: Owner, onUnregister: (T) -> Unit = {}) {
+            val entry = synchronized(entries) {
+                entries[id]?.takeIf { owner in it.owners }
+            } ?: return
+            onUnregister(entry)
+            synchronized(entries) {
+                entry.owners.remove(owner)
+                if (entry.owners.isEmpty()) entry.destroy()
             }
         }
 
-        /** [] get operator */
-        operator fun get(id: String): T? {
-            return registryMap[id]
+        fun unregisterAll(owner: Owner, onUnregister: (T) -> Unit = {}) {
+            for (id in entries.keys) unregister(id, owner, onUnregister)
         }
     }
 }
