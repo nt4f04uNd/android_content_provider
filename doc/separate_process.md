@@ -9,10 +9,9 @@ The caller still waits for the result, even across processes.
 
 ## What changes for the app?
 
-By default, the [provider's Dart code](threading.md) runs on the same
-thread as your UI. For example, while the provider encodes a large cursor,
-the UI can't start work on the next frame. With the provider in its own
-process, the two can run at the same time.
+The UI can draw the next frame while the provider encodes a large cursor.
+By default, the [provider's Dart code](threading.md) shares a thread with
+your UI, so the UI has to wait for encoding to finish.
 
 ```text
 Default process                       Private process :content_provider
@@ -36,18 +35,21 @@ Slow synchronous work inside the provider can also delay other requests.
 
 ## What does the provider share with the app?
 
+Both processes can access the same app files. Each has its own memory,
+Dart VM and Android `Application`.
+
 * **In-memory data.** Each process gets its own native singletons and
   caches. Dart ports and `IsolateNameServer` can't connect two VMs.
   Calls from your app now use Binder for interprocess communication (IPC).
   Use `ContentResolver` methods such as `query()` or `call()` to read data,
   and `notifyChange()` with a content observer to tell clients to refresh.
-* **Storage.** Both processes can open the app's files, but Android
+* **Storage.** Android
   [`SharedPreferences`](https://developer.android.com/reference/android/content/SharedPreferences)
   doesn't support access from multiple processes. Check which storage
   backend each plugin uses. If both sides need the same preferences, you
   can keep all reads and writes in the provider and have the app use the resolver.
-* **App startup.** Android creates an `Application` in each process. Check
-  whether that would initialize an SDK or schedule the same work twice.
+* **App startup.** Check whether running your startup code in both processes
+  would initialize an SDK or schedule the same work twice.
   The provider's `onCreate()` can run before
   [`Application.onCreate()`](https://developer.android.com/reference/android/app/Application#onCreate()).
   Its plugins must work without an activity.
