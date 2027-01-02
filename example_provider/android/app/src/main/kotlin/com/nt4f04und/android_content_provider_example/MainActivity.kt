@@ -10,4 +10,6 @@ class MainActivity : FlutterActivity() {
         return AndroidContentProvider.getFlutterEngineGroup(this)
                 .createAndRunDefaultEngine(this)
     }
+
+    override fun shouldDestroyEngineWithHost() = true
 }
